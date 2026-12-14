@@ -11,7 +11,7 @@ vi.mock("firebase/firestore", () => {
     collection: (db: any, path: string) => path,
     doc: (db: any, collectionPath: string, documentId: string) =>
       `${collectionPath}/${documentId}`,
-    query: (collectionPath: string, ...rest: any[]) =>
+    query: (collectionPath: string, ..._rest: unknown[]) =>
       `${collectionPath}_query`,
     where: vi.fn(() => "where_clause"),
     onSnapshot: vi.fn(),

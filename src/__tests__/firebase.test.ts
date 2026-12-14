@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   auth,
   db,
@@ -9,10 +9,6 @@ import {
   connectEmulators,
   resolveAppCheckProvider,
 } from "../firebase";
-import * as firebaseAuth from "firebase/auth";
-import * as firebaseFirestore from "firebase/firestore";
-import * as firebaseFunctions from "firebase/functions";
-import * as firebaseStorage from "firebase/storage";
 
 describe("Firebase Initialization Module", () => {
   it("exports core Firebase service instances", () => {

@@ -10,9 +10,6 @@ import {
   Bell,
   LogOut,
   Shield,
-  Key,
-  Lock,
-  Share2,
   Smartphone,
   Radio,
   User,
@@ -20,7 +17,7 @@ import {
 } from "lucide-react";
 
 export const TopNavbar: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const {
     lang,
     setLang,
@@ -90,7 +87,6 @@ export const TopNavbar: React.FC = () => {
 
   const isAdminOrSupervisor =
     currentUser?.role === "ADMIN" || currentUser?.role === "SUPERVISOR";
-  const isRep = currentUser?.role === "REP";
 
   return (
     <header className="sticky top-0 z-40 bg-[#2d0a3d] text-white shadow-md border-b border-purple-900/50">

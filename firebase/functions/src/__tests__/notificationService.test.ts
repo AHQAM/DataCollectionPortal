@@ -96,7 +96,7 @@ describe("Notification Service Cloud Functions", () => {
           fcmTokens: ["token-1", "token-2", ""],
         }),
       });
-      (db.collection as jest.Mock).mockImplementation((name: string) => ({
+      (db.collection as jest.Mock).mockImplementation((_name: string) => ({
         doc: jest.fn().mockReturnValue({
           id: "notification-1",
           set,

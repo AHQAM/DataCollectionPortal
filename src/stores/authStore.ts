@@ -299,7 +299,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
         };
         get().setCurrentUser(updated);
         return { success: true, message: "Password changed successfully." };
-      } catch (e) {
+      } catch {
         return { success: false, message: "Failed to change password" };
       }
     },
@@ -314,7 +314,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           temporaryPassword,
           message: "Temporary password created.",
         };
-      } catch (error) {
+      } catch {
         return { success: false, message: "Password reset failed." };
       }
     },

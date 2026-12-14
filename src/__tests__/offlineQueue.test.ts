@@ -3,7 +3,6 @@ import {
   enqueueOfflineRecord,
   getQueuedRecords,
   getQueuedRecordsCount,
-  removeQueuedRecord,
   flushOfflineQueue,
   QueuedRecord,
 } from "../utils/offlineQueue";

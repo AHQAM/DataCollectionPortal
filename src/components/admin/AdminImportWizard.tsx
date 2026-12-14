@@ -87,8 +87,10 @@ export const AdminImportWizard: React.FC<Props> = ({
 
   // Auto-init field column mappings when selected request changes
   useEffect(() => {
-    if (initialRequestId && initialRequestId !== selectedRequestId) {
-      setSelectedRequestId(initialRequestId);
+    if (initialRequestId) {
+      setSelectedRequestId((prev) =>
+        prev === initialRequestId ? prev : initialRequestId,
+      );
     }
   }, [initialRequestId]);
 

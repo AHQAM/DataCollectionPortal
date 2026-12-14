@@ -14,7 +14,7 @@ const mockTransaction = {
   create: jest.fn(() => {
     hasWritten = true;
   }),
-  get: jest.fn(async (ref): Promise<any> => {
+  get: jest.fn(async (_ref): Promise<any> => {
     if (hasWritten) {
       throw new Error(
         "Firestore transactions require all reads to be executed before all writes.",

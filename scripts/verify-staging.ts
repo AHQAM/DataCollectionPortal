@@ -7,7 +7,6 @@ import {
   query,
   doc,
   setDoc,
-  deleteDoc,
 } from "firebase/firestore";
 import * as dotenv from "dotenv";
 import * as path from "path";

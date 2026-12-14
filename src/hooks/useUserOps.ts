@@ -1,7 +1,6 @@
-import { useAuthStore } from "../stores/authStore";
 import { useDataStore } from "../stores/dataStore";
 import { useUIStore } from "../stores/uiStore";
-import { User, AuditLog } from "../types";
+import { User } from "../types";
 import { userApi } from "../services";
 import i18n from "../i18n";
 

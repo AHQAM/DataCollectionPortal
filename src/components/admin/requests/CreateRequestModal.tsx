@@ -44,7 +44,6 @@ export const CreateRequestModal: React.FC<CreateRequestModalProps> = ({
   const [newTitleAr, setNewTitleAr] = useState("");
   const [newTitleEn, setNewTitleEn] = useState("");
   const [newDescAr, setNewDescAr] = useState("");
-  const [newDescEn, setNewDescEn] = useState("");
   const [newPriority, setNewPriority] = useState<RequestPriority>("Normal");
   const [newType, setNewType] = useState<RequestType>("per_record");
   const [newTargetEntityLabelAr, setNewTargetEntityLabelAr] = useState("");
@@ -75,7 +74,7 @@ export const CreateRequestModal: React.FC<CreateRequestModalProps> = ({
       titleAr: newTitleAr.trim(),
       titleEn: newTitleEn.trim() || newTitleAr.trim(),
       descriptionAr: newDescAr,
-      descriptionEn: newDescEn || newDescAr,
+      descriptionEn: newDescAr,
       priority: newPriority,
       requestType: newType,
       targetEntityLabelAr: newTargetEntityLabelAr.trim() || undefined,

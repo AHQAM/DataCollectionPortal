@@ -13,8 +13,6 @@ import {
   ShieldCheck,
   Settings,
   Building2,
-  ChevronLeft,
-  ChevronRight,
   Menu,
   X,
   Sliders,
@@ -75,7 +73,7 @@ import { UserProfileModal } from "../common/UserProfileModal";
 
 export const AdminLayout: React.FC = () => {
   const { t } = useTranslation();
-  const { lang, dir, currentUser } = useApp();
+  const { lang, currentUser } = useApp();
 
   const [currentModule, setCurrentModule] = useState<string>("dashboard");
   const [activeBuilderRequestId, setActiveBuilderRequestId] = useState<

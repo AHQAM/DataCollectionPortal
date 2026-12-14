@@ -7,7 +7,6 @@ import {
   RequestField,
   Assignment,
   RecordItem,
-  ResponseValue,
   RequestTemplate,
   AuditLog,
   DeviceBinding,

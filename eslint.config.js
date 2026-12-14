@@ -11,6 +11,7 @@ export default tseslint.config(
       "dev-dist",
       "firebase/public",
       "firebase/functions/lib",
+      "firebase/functions/coverage",
       "coverage",
       "scratch",
       "mobile",

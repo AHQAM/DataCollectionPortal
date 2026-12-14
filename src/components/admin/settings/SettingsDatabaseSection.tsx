@@ -1,13 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Database,
-  AlertOctagon,
-  Trash2,
-  Download,
-  RefreshCw,
-  Check,
-} from "lucide-react";
+import { Database, Download, RefreshCw } from "lucide-react";
 
 interface SettingsDatabaseSectionProps {
   lang: "ar" | "en";
