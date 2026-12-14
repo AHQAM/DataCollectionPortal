@@ -1,6 +1,8 @@
-import * as admin from "firebase-admin";
+import { getApps, initializeApp } from "firebase-admin/app";
 
-admin.initializeApp();
+if (getApps().length === 0) {
+  initializeApp();
+}
 
 // Authentication
 export { authenticateWithRegionPassword } from "./auth";

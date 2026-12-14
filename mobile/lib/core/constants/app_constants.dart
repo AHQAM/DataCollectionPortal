@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 class AppConstants {
-  // Database
-  static const String databaseId = 'datacollectionportal';
+  // Database (overridable via --dart-define=FIRESTORE_DATABASE_ID=...)
+  static const String databaseId = String.fromEnvironment(
+    'FIRESTORE_DATABASE_ID',
+    defaultValue: 'datacollectionportal',
+  );
 
   // Collections
   static const String usersCollection = 'users';

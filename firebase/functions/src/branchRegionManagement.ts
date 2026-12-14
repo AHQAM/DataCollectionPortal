@@ -1,8 +1,10 @@
 import { db as firestoreDb } from "./config/db";
-import * as admin from "firebase-admin";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError, CallableContextCompat } from "./config/gen2";
 import { logAuditSafe } from "./auditLogger";
 import { USER_ROLES } from "./roles";
+import { BatchOp, commitChunkedBatch } from "./config/batch";
 
 const db = () => firestoreDb;
 
@@ -34,7 +36,7 @@ export const createBranch = onCallGen2(async (data, context) => {
     throw new HttpsError("already-exists", "Branch ID already exists.");
   }
 
-  const now = admin.firestore.FieldValue.serverTimestamp();
+  const now = FieldValue.serverTimestamp();
   await branchRef.set({
     branchId: cleanId,
     branchNameAr: String(branchNameAr).trim(),
@@ -77,7 +79,7 @@ export const updateBranch = onCallGen2(async (data, context) => {
   }
 
   const payload: Record<string, any> = {
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
   if (updates.branchNameAr !== undefined)
     payload.branchNameAr = String(updates.branchNameAr).trim();
@@ -111,7 +113,7 @@ export const deleteBranch = onCallGen2(async (data, context) => {
     throw new HttpsError("invalid-argument", "Branch ID required.");
   }
 
-  const batch = db().batch();
+  const ops: BatchOp[] = [];
 
   // 1. Hard delete associated regions
   const regionsSnap = await db()
@@ -120,7 +122,7 @@ export const deleteBranch = onCallGen2(async (data, context) => {
     .get();
 
   regionsSnap.docs.forEach((doc) => {
-    batch.delete(doc.ref);
+    ops.push({ type: "delete", ref: doc.ref });
   });
 
   // 2. Hard delete associated users
@@ -131,11 +133,11 @@ export const deleteBranch = onCallGen2(async (data, context) => {
 
   for (const doc of usersSnap.docs) {
     try {
-      await admin.auth().deleteUser(doc.id);
+      await getAuth().deleteUser(doc.id);
     } catch (e) {
       console.error("Failed to delete auth user:", doc.id, e);
     }
-    batch.delete(doc.ref);
+    ops.push({ type: "delete", ref: doc.ref });
   }
 
   // 3. Hard delete associated assignments
@@ -150,16 +152,16 @@ export const deleteBranch = onCallGen2(async (data, context) => {
         .where("regionNo", "in", chunk)
         .get();
       asgSnap.docs.forEach((doc) => {
-        batch.delete(doc.ref);
+        ops.push({ type: "delete", ref: doc.ref });
       });
     }
   }
 
   // Hard delete branch
   const branchRef = db().collection("branches").doc(branchId);
-  batch.delete(branchRef);
+  ops.push({ type: "delete", ref: branchRef });
 
-  await batch.commit();
+  await commitChunkedBatch(ops);
 
   await logAuditSafe({
     userId: context.auth!.uid,
@@ -192,7 +194,7 @@ export const createRegion = onCallGen2(async (data, context) => {
     throw new HttpsError("already-exists", "Region number already exists.");
   }
 
-  const now = admin.firestore.FieldValue.serverTimestamp();
+  const now = FieldValue.serverTimestamp();
   await regionRef.set({
     regionId: cleanNo,
     regionNo: cleanNo,
@@ -237,7 +239,7 @@ export const updateRegion = onCallGen2(async (data, context) => {
   }
 
   const payload: Record<string, any> = {
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
   if (updates.regionNameAr !== undefined)
     payload.regionNameAr = String(updates.regionNameAr).trim();
@@ -273,7 +275,7 @@ export const deleteRegion = onCallGen2(async (data, context) => {
     throw new HttpsError("invalid-argument", "Region number required.");
   }
 
-  const batch = db().batch();
+  const ops: BatchOp[] = [];
 
   // Hard delete users assigned to this region
   const usersSnap = await db()
@@ -283,11 +285,11 @@ export const deleteRegion = onCallGen2(async (data, context) => {
 
   for (const doc of usersSnap.docs) {
     try {
-      await admin.auth().deleteUser(doc.id);
+      await getAuth().deleteUser(doc.id);
     } catch (e) {
       console.error("Failed to delete auth user:", doc.id, e);
     }
-    batch.delete(doc.ref);
+    ops.push({ type: "delete", ref: doc.ref });
   }
 
   // Hard delete assignments for this region
@@ -297,14 +299,14 @@ export const deleteRegion = onCallGen2(async (data, context) => {
     .get();
 
   asgSnap.docs.forEach((doc) => {
-    batch.delete(doc.ref);
+    ops.push({ type: "delete", ref: doc.ref });
   });
 
   // Hard delete region
   const regionRef = db().collection("regions").doc(regionNo);
-  batch.delete(regionRef);
+  ops.push({ type: "delete", ref: regionRef });
 
-  await batch.commit();
+  await commitChunkedBatch(ops);
 
   await logAuditSafe({
     userId: context.auth!.uid,
@@ -329,17 +331,18 @@ export const importBranchesAndRegions = onCallGen2(async (data, context) => {
     throw new HttpsError("invalid-argument", "Invalid payload arrays.");
   }
 
-  const batch = db().batch();
-  const now = admin.firestore.FieldValue.serverTimestamp();
+  const ops: BatchOp[] = [];
+  const now = FieldValue.serverTimestamp();
 
   for (const b of branches) {
     if (!b.branchId) continue;
     const ref = db()
       .collection("branches")
       .doc(String(b.branchId).toUpperCase().trim());
-    batch.set(
+    ops.push({
+      type: "set",
       ref,
-      {
+      data: {
         branchId: String(b.branchId).toUpperCase().trim(),
         branchNameAr: String(b.branchNameAr || "").trim(),
         branchNameEn: String(b.branchNameEn || b.branchNameAr || "").trim(),
@@ -347,16 +350,17 @@ export const importBranchesAndRegions = onCallGen2(async (data, context) => {
         createdAt: now,
         updatedAt: now,
       },
-      { merge: true },
-    );
+      options: { merge: true },
+    });
   }
 
   for (const r of regions) {
     if (!r.regionNo) continue;
     const ref = db().collection("regions").doc(String(r.regionNo).trim());
-    batch.set(
+    ops.push({
+      type: "set",
       ref,
-      {
+      data: {
         regionId: String(r.regionNo).trim(),
         regionNo: String(r.regionNo).trim(),
         regionNameAr: String(r.regionNameAr || "").trim(),
@@ -366,11 +370,11 @@ export const importBranchesAndRegions = onCallGen2(async (data, context) => {
         createdAt: now,
         updatedAt: now,
       },
-      { merge: true },
-    );
+      options: { merge: true },
+    });
   }
 
-  await batch.commit();
+  await commitChunkedBatch(ops);
 
   await logAuditSafe({
     userId: context.auth!.uid,

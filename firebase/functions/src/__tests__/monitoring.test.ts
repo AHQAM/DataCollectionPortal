@@ -24,12 +24,6 @@ jest.mock("../config/db", () => ({
   },
 }));
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: jest.fn(),
-}));
-
 import { getSystemHealth } from "../monitoring";
 
 describe("Monitoring Cloud Functions (Gen 2)", () => {

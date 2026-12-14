@@ -33,7 +33,7 @@ jobs:
         run: npm install --global firebase-tools@latest
 
       - name: Dependency Security Audit
-        run: cd firebase/functions && npm audit --omit=dev --audit-level=critical
+        run: cd firebase/functions && npm audit --omit=dev --audit-level=high
 
       - name: Run tests
         run: cd firebase/functions && npm run test:coverage
@@ -50,11 +50,11 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LANDSURVEY_EBB3B }}
 
-      - name: Deploy Cloud Functions, Firestore rules, and indexes
+      - name: Deploy Cloud Functions, Firestore & Storage rules, and indexes
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           firebase deploy \
-            --only functions,firestore:rules,firestore:indexes \
+            --only functions,firestore:rules,firestore:indexes,storage \
             --project landsurvey-ebb3b \
             --config firebase/firebase.json \
             --non-interactive

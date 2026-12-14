@@ -24,8 +24,12 @@ mobile/build/
 mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
 
-# Firebase CLI cache
+# Firebase CLI cache & generated manifests
 .firebase/
 firebase/.firebase/
+firebase/functions/functions.yaml
+firebase/functions_list.json
 scratch/
 *.apk
+.vscode/
+mobile/android/.settings/

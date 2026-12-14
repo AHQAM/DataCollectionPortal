@@ -9,13 +9,18 @@ jest.mock("../config/db", () => ({
   },
 }));
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: {
-    FieldValue: {
-      serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
-    },
+jest.mock("firebase-admin/auth", () => ({
+  getAuth: () => ({
+    createUser: jest.fn().mockResolvedValue(undefined),
+    setCustomUserClaims: jest.fn().mockResolvedValue(undefined),
+    deleteUser: jest.fn().mockResolvedValue(undefined),
+    updateUser: jest.fn().mockResolvedValue(undefined),
+  }),
+}));
+
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
   },
 }));
 

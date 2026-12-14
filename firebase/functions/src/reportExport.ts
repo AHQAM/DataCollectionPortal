@@ -1,5 +1,5 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
+import { Query } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { USER_ROLES } from "./roles";
 import { logAuditSafe } from "./auditLogger";
@@ -50,13 +50,18 @@ export const exportReport = onCallGen2(async (data, context) => {
     throw new HttpsError("permission-denied", "Branch is outside your scope.");
   }
 
-  let recordsQuery: admin.firestore.Query = db
+  const effectiveBranchId =
+    branchId && branchId !== "ALL"
+      ? branchId
+      : callerRole === USER_ROLES.SUPERVISOR
+        ? callerBranchId
+        : undefined;
+
+  let recordsQuery: Query = db
     .collection("records")
     .where("requestId", "==", requestId);
-  if (branchId && branchId !== "ALL") {
-    recordsQuery = recordsQuery.where("branchId", "==", branchId);
-  } else if (callerRole === USER_ROLES.SUPERVISOR) {
-    recordsQuery = recordsQuery.where("branchId", "==", callerBranchId);
+  if (effectiveBranchId) {
+    recordsQuery = recordsQuery.where("branchId", "==", effectiveBranchId);
   }
   if (status && status !== "ALL") {
     recordsQuery = recordsQuery.where("recordStatus", "==", status);
@@ -65,12 +70,14 @@ export const exportReport = onCallGen2(async (data, context) => {
   const recordsSnap = await recordsQuery.limit(MAX_EXPORT_RECORDS).get();
   const records = recordsSnap.docs.map((d) => d.data());
 
-  // Fetch responses
-  const responsesSnap = await db
+  // Fetch responses scoped to the same branch when applicable
+  let responsesQuery: Query = db
     .collection("responses")
-    .where("requestId", "==", requestId)
-    .limit(MAX_EXPORT_RECORDS)
-    .get();
+    .where("requestId", "==", requestId);
+  if (effectiveBranchId) {
+    responsesQuery = responsesQuery.where("branchId", "==", effectiveBranchId);
+  }
+  const responsesSnap = await responsesQuery.limit(MAX_EXPORT_RECORDS).get();
   const responsesMap: Record<string, any> = {};
   responsesSnap.docs.forEach((doc) => {
     responsesMap[doc.id] = doc.data();
@@ -107,7 +114,7 @@ export const exportReport = onCallGen2(async (data, context) => {
   const escapeCsv = (val: any) => {
     if (val === null || val === undefined) return '""';
     const raw = String(val);
-    const str = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+    const str = /^[ \t\r]*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     const escaped = str.replace(/"/g, '""');
     return `"${escaped}"`;
   };

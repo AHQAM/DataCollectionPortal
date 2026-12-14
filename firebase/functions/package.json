@@ -19,7 +19,7 @@
   "main": "lib/index.js",
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "firebase-admin": "^13.0.0",
+    "firebase-admin": "^14.5.0",
     "firebase-functions": "^7.4.0",
     "uuid": "^11.1.1"
   },
@@ -33,6 +33,15 @@
     "jest": "^30.5.1",
     "ts-jest": "^29.4.12",
     "typescript": "^5.5.0"
+  },
+  "overrides": {
+    "firebase-functions-test": {
+      "firebase-admin": "$firebase-admin"
+    },
+    "google-gax": "^6.16.0",
+    "websocket-driver": "^0.8.3",
+    "cross-spawn": "^7.1.2",
+    "fast-xml-parser": "^5.12.1"
   },
   "private": true
 }

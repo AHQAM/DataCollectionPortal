@@ -7,14 +7,14 @@
  * Usage: node seed_test_user.js
  */
 
-const admin = require("firebase-admin");
-const { getFirestore } = require("firebase-admin/firestore");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const bcrypt = require("bcrypt");
 const { v4: uuidv4 } = require("uuid");
 
 // Initialize with application default credentials or service account
 // Make sure you've run: firebase login (or set GOOGLE_APPLICATION_CREDENTIALS)
-admin.initializeApp({
+initializeApp({
   // Will auto-detect from firebase login credentials or GOOGLE_APPLICATION_CREDENTIALS env var
 });
 
@@ -92,8 +92,8 @@ async function seedTestUser() {
     maxAllowedDevices: 1,
     fcmToken: null,
     fcmTokenUpdatedAt: null,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
     deletedAt: null,
     deletedBy: null,
   };

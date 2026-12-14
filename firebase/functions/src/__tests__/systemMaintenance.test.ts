@@ -25,13 +25,9 @@ jest.mock("../config/db", () => ({
   },
 }));
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: {
-    FieldValue: {
-      serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
-    },
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
   },
 }));
 
@@ -90,5 +86,34 @@ describe("System Maintenance Cloud Functions (Gen 2)", () => {
     expect(res).toBeDefined();
     expect(res.success).toBe(true);
     expect(mockBatchCommit).toHaveBeenCalled();
+  });
+
+  it("blocks demo wipe in production unless explicitly enabled", async () => {
+    const origNodeEnv = process.env.NODE_ENV;
+    const origAllow = process.env.ALLOW_DEMO_WIPE;
+    const origEmu = process.env.FUNCTIONS_EMULATOR;
+    const origProject = process.env.GCLOUD_PROJECT;
+
+    process.env.NODE_ENV = "production";
+    delete process.env.ALLOW_DEMO_WIPE;
+    delete process.env.FUNCTIONS_EMULATOR;
+    process.env.GCLOUD_PROJECT = "landsurvey-ebb3b";
+
+    try {
+      await expect(
+        wrappedWipeDemoData(
+          { confirmationToken: "CONFIRM_WIPE_DEMO_DATA" },
+          {
+            auth: { uid: "admin1", token: { role: "ADMIN" } },
+            app: { appId: "test-app" },
+          },
+        ),
+      ).rejects.toThrow(/disabled in production/i);
+    } finally {
+      process.env.NODE_ENV = origNodeEnv;
+      if (origAllow !== undefined) process.env.ALLOW_DEMO_WIPE = origAllow;
+      if (origEmu !== undefined) process.env.FUNCTIONS_EMULATOR = origEmu;
+      if (origProject !== undefined) process.env.GCLOUD_PROJECT = origProject;
+    }
   });
 });

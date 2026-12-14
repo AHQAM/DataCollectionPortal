@@ -1,11 +1,11 @@
-import * as admin from "firebase-admin";
+import { getAuth, UserRecord } from "firebase-admin/auth";
+import { FieldValue } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { db } from "./config/db";
 import { randomBytes } from "crypto";
 import { logAuditSafe } from "./auditLogger";
 import { hashPassword } from "./auth";
 import { USER_ROLES } from "./roles";
-import { verifyAppCheck } from "./config/appCheck";
 
 /**
  * Cloud Function: createAdminSupervisorUser
@@ -15,9 +15,6 @@ import { verifyAppCheck } from "./config/appCheck";
  * and creates the Firestore user document.
  */
 export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
-  // 0. Verify App Check (if enabled)
-  verifyAppCheck(context);
-
   // 1. Verify Caller Authentication
   if (!context.auth) {
     throw new HttpsError(
@@ -62,7 +59,7 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
   try {
     // 4. Create Native Firebase Auth User
     const temporaryPassword = randomBytes(9).toString("base64url");
-    const userRecord = await admin.auth().createUser({
+    const userRecord = await getAuth().createUser({
       email: email,
       password: temporaryPassword,
       displayName: userNameAr,
@@ -75,10 +72,11 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
       role: role,
       branchId: branchId || null,
       allowedRegionNos: allowedRegionNos || [email],
+      sessionVersion: 1,
       mustChangePassword: true, // Force password change on first login
     };
 
-    await admin.auth().setCustomUserClaims(userId, customClaims);
+    await getAuth().setCustomUserClaims(userId, customClaims);
 
     // 6. Hash Default Password for Firestore record (Consistency with reps)
     const passwordHash = await hashPassword(temporaryPassword);
@@ -96,12 +94,13 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
       mobileNo: mobileNo || "",
       passwordHash: passwordHash,
       mustChangePassword: true,
+      sessionVersion: 1,
       deviceBindingStatus: "UNBOUND",
       failedLoginCount: 0,
       lockedUntil: null,
       isActive: true,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     };
 
     await db.collection("users").doc(userId).set(newUser);
@@ -140,8 +139,6 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
  * detecting any privilege creep or unauthorized role accumulation.
  */
 export const auditPrivilegedUsers = onCallGen2(async (data, context) => {
-  verifyAppCheck(context);
-
   if (!context.auth || context.auth.token.role !== USER_ROLES.ADMIN) {
     throw new HttpsError(
       "permission-denied",
@@ -158,11 +155,11 @@ export const auditPrivilegedUsers = onCallGen2(async (data, context) => {
 
   for (const doc of privilegedSnapshot.docs) {
     const userData = doc.data();
-    let authUser: admin.auth.UserRecord | null = null;
+    let authUser: UserRecord | null = null;
     let hasClaimMismatch = false;
 
     try {
-      authUser = await admin.auth().getUser(doc.id);
+      authUser = await getAuth().getUser(doc.id);
       const tokenRole = authUser.customClaims?.role;
       hasClaimMismatch = tokenRole !== userData.role;
     } catch {

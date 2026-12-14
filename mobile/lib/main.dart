@@ -27,34 +27,34 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // 1. Capture Flutter Framework errors (layout overflows, widget build errors, etc.)
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.presentError(details);
-    debugPrint(
-      'FlutterError.onError: ${details.exceptionAsString()}\n${details.stack}',
-    );
-    try {
-      FirebaseCrashlytics.instance.recordFlutterFatalError(details);
-    } catch (_) {
-      // Firebase not initialized yet
-    }
-  };
-
-  // 2. Capture asynchronous Platform errors
-  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    debugPrint('PlatformDispatcher.onError: $error\n$stack');
-    try {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-    } catch (_) {
-      // Firebase not initialized yet
-    }
-    return true; // handled
-  };
-
   runZonedGuarded(
     () async {
+      WidgetsFlutterBinding.ensureInitialized();
+
+      // 1. Capture Flutter Framework errors (layout overflows, widget build errors, etc.)
+      FlutterError.onError = (FlutterErrorDetails details) {
+        FlutterError.presentError(details);
+        debugPrint(
+          'FlutterError.onError: ${details.exceptionAsString()}\n${details.stack}',
+        );
+        try {
+          FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+        } catch (_) {
+          // Firebase not initialized yet
+        }
+      };
+
+      // 2. Capture asynchronous Platform errors
+      PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+        debugPrint('PlatformDispatcher.onError: $error\n$stack');
+        try {
+          FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        } catch (_) {
+          // Firebase not initialized yet
+        }
+        return true; // handled
+      };
+
       bool firebaseInitialized = false;
 
       // Initialize Firebase with fallback error handling
@@ -187,6 +187,9 @@ class SalesCollectionApp extends ConsumerStatefulWidget {
 }
 
 class _SalesCollectionAppState extends ConsumerState<SalesCollectionApp> {
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+
   @override
   void initState() {
     super.initState();
@@ -194,17 +197,21 @@ class _SalesCollectionAppState extends ConsumerState<SalesCollectionApp> {
       final fcmService = ref.read(fcmServiceProvider);
       final router = ref.read(appRouterProvider);
       fcmService.setupNotificationTapHandlers(router);
+      fcmService.setupForegroundNotificationHandler(
+        scaffoldMessengerKey: _scaffoldMessengerKey,
+        router: router,
+      );
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
-    final fcmService = ref.watch(fcmServiceProvider);
 
     return MaterialApp.router(
       title: 'Field Data Collection Hub',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _scaffoldMessengerKey,
       theme: AppTheme.lightTheme,
 
       // Localization setup
@@ -218,10 +225,6 @@ class _SalesCollectionAppState extends ConsumerState<SalesCollectionApp> {
       locale: const Locale('ar', ''), // Default to Arabic
       // Router setup
       routerConfig: router,
-      builder: (context, child) {
-        fcmService.setupForegroundNotificationHandler(context);
-        return child ?? const SizedBox.shrink();
-      },
     );
   }
 }

@@ -1,17 +1,8 @@
 import React, { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useApp } from "../../context/AppContext";
 import { httpsCallable } from "firebase/functions";
-import { functions } from "../../firebase";
-import {
-  User,
-  Lock,
-  X,
-  Check,
-  AlertCircle,
-  Shield,
-  UserCircle2,
-} from "lucide-react";
+import { auth, functions } from "../../firebase";
+import { User, Lock, X, Check, AlertCircle, UserCircle2 } from "lucide-react";
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -22,7 +13,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { t } = useTranslation();
   const { currentUser, setCurrentUser, lang, dir } = useApp();
 
   const [username, setUsername] = useState(
@@ -31,6 +21,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [userNameAr, setUserNameAr] = useState(currentUser?.userNameAr || "");
   const [userNameEn, setUserNameEn] = useState(currentUser?.userNameEn || "");
 
+  const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -45,11 +36,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     setError(null);
     setSuccess(null);
 
-    if (newPassword && newPassword.length < 6) {
+    if (newPassword && !currentPassword && !currentUser.mustChangePassword) {
       setError(
         lang === "ar"
-          ? "يجب أن تكون كلمة المرور 6 أحرف على الأقل"
-          : "Password must be at least 6 characters",
+          ? "كلمة المرور الحالية مطلوبة لتغيير كلمة المرور"
+          : "Current password is required to change your password",
+      );
+      return;
+    }
+
+    if (newPassword && newPassword.length < 8) {
+      setError(
+        lang === "ar"
+          ? "يجب أن تكون كلمة المرور 8 أحرف على الأقل"
+          : "Password must be at least 8 characters",
       );
       return;
     }
@@ -64,14 +64,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     setLoading(true);
     try {
       const updateFn = httpsCallable(functions, "updateUserProfile");
-      const res: any = await updateFn({
+      const res = (await updateFn({
         newUsername: username.trim(),
         userNameAr: userNameAr.trim(),
         userNameEn: userNameEn.trim(),
+        currentPassword: newPassword ? currentPassword : undefined,
         newPassword: newPassword ? newPassword : undefined,
-      });
+      })) as {
+        data?: { success?: boolean; messageAr?: string; messageEn?: string };
+      };
 
       if (res.data?.success) {
+        if (newPassword && auth.currentUser) {
+          await auth.currentUser.getIdToken(true);
+        }
         if (setCurrentUser) {
           setCurrentUser({
             ...currentUser,
@@ -85,16 +91,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             ? res.data.messageAr || "تم تحديث الملف الشخصي بنجاح"
             : res.data.messageEn || "Profile updated successfully",
         );
+        setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
         setTimeout(() => {
           onClose();
         }, 1500);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Profile update error:", err);
       setError(
-        err.message ||
+        (err instanceof Error ? err.message : null) ||
           (lang === "ar"
             ? "حدث خطأ أثناء تحديث الملف الشخصي"
             : "Failed to update profile"),
@@ -263,8 +270,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   autoComplete="new-password"
                   placeholder={
                     lang === "ar"
-                      ? "كلمة المرور الجديدة (6 أحرف فأكثر)"
-                      : "New password (min 6 chars)"
+                      ? "كلمة المرور الجديدة (8 أحرف فأكثر)"
+                      : "New password (min 8 chars)"
                   }
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -273,21 +280,40 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </div>
 
               {newPassword && (
-                <div>
-                  <input
-                    type="password"
-                    name="confirm-password"
-                    autoComplete="new-password"
-                    placeholder={
-                      lang === "ar"
-                        ? "تأكيد كلمة المرور الجديدة"
-                        : "Confirm new password"
-                    }
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs font-mono focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
-                  />
-                </div>
+                <>
+                  {!currentUser.mustChangePassword && (
+                    <div>
+                      <input
+                        type="password"
+                        name="current-password"
+                        autoComplete="current-password"
+                        placeholder={
+                          lang === "ar"
+                            ? "كلمة المرور الحالية"
+                            : "Current password"
+                        }
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs font-mono focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <input
+                      type="password"
+                      name="confirm-password"
+                      autoComplete="new-password"
+                      placeholder={
+                        lang === "ar"
+                          ? "تأكيد كلمة المرور الجديدة"
+                          : "Confirm new password"
+                      }
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs font-mono focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
+                    />
+                  </div>
+                </>
               )}
             </div>
           </div>

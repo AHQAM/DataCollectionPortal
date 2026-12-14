@@ -1,11 +1,12 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
-import * as bcrypt from "bcrypt";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { logAuditSafe } from "./auditLogger";
 import { USER_ROLES } from "./roles";
 import { hashPassword, verifyPassword } from "./auth";
 import { validatePassword } from "./config/passwordPolicy";
+import { assertLoginAllowed } from "./config/loginRateLimit";
 
 /**
  * Cloud Function: changePassword
@@ -110,14 +111,14 @@ export const changePassword = onCallGen2(async (data, context) => {
     await userRef.update({
       passwordHash: newHash,
       mustChangePassword: false,
-      passwordChangedAt: admin.firestore.FieldValue.serverTimestamp(),
+      passwordChangedAt: FieldValue.serverTimestamp(),
       sessionVersion: newSessionVersion,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     // Attempt to update Native Firebase Auth password (if user exists there)
     try {
-      await admin.auth().updateUser(userId, { password: newPassword });
+      await getAuth().updateUser(userId, { password: newPassword });
     } catch (authErr: any) {
       // Ignore if user does not exist in Native Auth (e.g. REP users)
       if (authErr.code !== "auth/user-not-found") {
@@ -137,7 +138,7 @@ export const changePassword = onCallGen2(async (data, context) => {
       sessionVersion: newSessionVersion,
       mustChangePassword: false,
     };
-    await admin.auth().setCustomUserClaims(userId, customClaims);
+    await getAuth().setCustomUserClaims(userId, customClaims);
 
     await logAuditSafe({
       userId,
@@ -171,20 +172,41 @@ export const changePassword = onCallGen2(async (data, context) => {
  * from the login screen. Admin will review and action it.
  */
 export const requestPasswordReset = onCallGen2(async (data, _context) => {
-  const { regionNo, notes, mobile } = data;
+  const { regionNo, notes, mobile } = data || {};
 
-  if (!regionNo) {
+  if (
+    typeof regionNo !== "string" ||
+    regionNo.trim().length === 0 ||
+    regionNo.length > 128
+  ) {
     throw new HttpsError(
       "invalid-argument",
       "رقم المنطقة مطلوب. | Region number is required.",
     );
   }
+  if (
+    notes !== undefined &&
+    notes !== null &&
+    (typeof notes !== "string" || notes.length > 1000)
+  ) {
+    throw new HttpsError("invalid-argument", "Invalid reset request notes.");
+  }
+  if (
+    mobile !== undefined &&
+    mobile !== null &&
+    (typeof mobile !== "string" || mobile.length > 32)
+  ) {
+    throw new HttpsError("invalid-argument", "Invalid mobile number.");
+  }
+
+  const cleanRegionNo = regionNo.trim();
+  await assertLoginAllowed(`password-reset:${cleanRegionNo}`);
 
   try {
     // Find the user (don't reveal if user exists via error message)
     const usersRef = db.collection("users");
     const snapshot = await usersRef
-      .where("username", "==", String(regionNo).trim())
+      .where("username", "==", cleanRegionNo)
       .limit(1)
       .get();
 
@@ -196,17 +218,17 @@ export const requestPasswordReset = onCallGen2(async (data, _context) => {
     await resetRef.set({
       resetRequestId: resetRef.id,
       userId: userId || null,
-      regionNo: String(regionNo).trim(),
-      requestNotes: notes || null,
-      mobile: mobile || null,
+      regionNo: cleanRegionNo,
+      requestNotes: notes ? notes.trim() : null,
+      mobile: mobile ? mobile.trim() : null,
       status: "PENDING",
-      requestedAt: admin.firestore.FieldValue.serverTimestamp(),
+      requestedAt: FieldValue.serverTimestamp(),
       reviewedBy: null,
       reviewedAt: null,
       resetAt: null,
       resetMethod: null,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     if (userId) {
@@ -296,19 +318,17 @@ export const adminResetPassword = onCallGen2(async (data, context) => {
     await userRef.update({
       passwordHash: newHash,
       mustChangePassword: true,
-      passwordChangedAt: admin.firestore.FieldValue.serverTimestamp(),
+      passwordChangedAt: FieldValue.serverTimestamp(),
       sessionVersion: newSessionVersion,
       failedLoginCount: 0,
       lockedUntil: null,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     // Update Native Firebase Auth password if user exists there
     try {
-      await admin
-        .auth()
-        .updateUser(targetUserId, { password: temporaryPassword });
-      await admin.auth().revokeRefreshTokens(targetUserId);
+      await getAuth().updateUser(targetUserId, { password: temporaryPassword });
+      await getAuth().revokeRefreshTokens(targetUserId);
     } catch (e: any) {
       if (e.code !== "auth/user-not-found") {
         console.warn(`Could not update native auth for ${targetUserId}:`, e);
@@ -317,7 +337,7 @@ export const adminResetPassword = onCallGen2(async (data, context) => {
 
     // Update custom claims
     try {
-      await admin.auth().setCustomUserClaims(targetUserId, {
+      await getAuth().setCustomUserClaims(targetUserId, {
         role: userData.role,
         branchId: userData.branchId || null,
         regionNo: userData.regionNo || null,
@@ -337,10 +357,10 @@ export const adminResetPassword = onCallGen2(async (data, context) => {
       await resetRef.update({
         status: "APPROVED",
         reviewedBy: adminId,
-        reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
-        resetAt: admin.firestore.FieldValue.serverTimestamp(),
+        reviewedAt: FieldValue.serverTimestamp(),
+        resetAt: FieldValue.serverTimestamp(),
         resetMethod: "TEMPORARY_PASSWORD",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       });
     }
 
@@ -411,7 +431,7 @@ export const adminUnlockAccount = onCallGen2(async (data, context) => {
     await userRef.update({
       failedLoginCount: 0,
       lockedUntil: null,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     await logAuditSafe({

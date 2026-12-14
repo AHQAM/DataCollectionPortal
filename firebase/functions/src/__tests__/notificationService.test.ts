@@ -9,11 +9,15 @@ jest.mock("../config/db", () => ({
   },
 }));
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: jest.fn(),
-  messaging: () => ({
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    delete: jest.fn(),
+    arrayRemove: jest.fn(),
+  },
+}));
+
+jest.mock("firebase-admin/messaging", () => ({
+  getMessaging: () => ({
     sendEach: jest.fn().mockResolvedValue({ responses: [] }),
   }),
 }));

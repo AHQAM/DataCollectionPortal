@@ -1,7 +1,8 @@
-const admin = require("firebase-admin");
+const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 const { getFirestore } = require("firebase-admin/firestore");
 
-admin.initializeApp({
+initializeApp({
   projectId: "landsurvey-ebb3b",
 });
 
@@ -15,7 +16,7 @@ async function setupAdmin() {
     }
 
     // 1. List all users in Firebase Auth
-    const listUsersResult = await admin.auth().listUsers();
+    const listUsersResult = await getAuth().listUsers();
 
     if (listUsersResult.users.length === 0) {
       console.log("No users found in Firebase Auth.");
@@ -33,9 +34,10 @@ async function setupAdmin() {
     );
 
     // 2. Set custom claim for ADMIN
-    await admin
-      .auth()
-      .setCustomUserClaims(adminAuthUser.uid, { role: "ADMIN" });
+    await getAuth().setCustomUserClaims(adminAuthUser.uid, {
+      role: "ADMIN",
+      sessionVersion: 1,
+    });
     console.log(`Successfully set ADMIN custom claim for ${adminAuthUser.uid}`);
 
     // 3. Create or update user in Firestore
@@ -48,6 +50,7 @@ async function setupAdmin() {
         nameEn: "System Admin",
         role: "ADMIN",
         isActive: true,
+        sessionVersion: 1,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },

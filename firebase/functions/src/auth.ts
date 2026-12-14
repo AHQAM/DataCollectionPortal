@@ -1,4 +1,5 @@
-import * as admin from "firebase-admin";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { db } from "./config/db";
 import * as bcrypt from "bcrypt";
@@ -26,7 +27,7 @@ const LOCKOUT_MINUTES = 15;
  * - All login attempts are audit logged
  */
 export const authenticateWithRegionPassword = onCallGen2(
-  async (data, context) => {
+  async (data, _context) => {
     const {
       regionNo,
       password,
@@ -254,13 +255,13 @@ export const authenticateWithRegionPassword = onCallGen2(
         const failedCount = (userData.failedLoginCount || 0) + 1;
         const updates: Record<string, any> = {
           failedLoginCount: failedCount,
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
         };
 
         if (failedCount >= MAX_FAILED_ATTEMPTS) {
           const lockTime = new Date();
           lockTime.setMinutes(lockTime.getMinutes() + LOCKOUT_MINUTES);
-          updates.lockedUntil = admin.firestore.Timestamp.fromDate(lockTime);
+          updates.lockedUntil = Timestamp.fromDate(lockTime);
 
           await logAuditSafe({
             userId,
@@ -336,7 +337,7 @@ export const authenticateWithRegionPassword = onCallGen2(
             boundDeviceIdHash: deviceIdHash,
             boundDevicePlatform: platform || "Unknown",
             boundDeviceLabel: `${platform || "Unknown"} - ${appVersion || "Unknown"}`,
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
           });
 
           // Create device binding record
@@ -347,20 +348,17 @@ export const authenticateWithRegionPassword = onCallGen2(
             userNameAr: userData.userNameAr || userData.username || "",
             regionNo: userData.regionNo || "",
             branchId: userData.branchId || "",
-            deviceId: installationDeviceId,
             deviceIdHash,
             devicePlatform: platform || "Unknown",
             deviceLabel: `${platform || "Unknown"} - ${appVersion || "Unknown"}`,
             appVersion: appVersion || "Unknown",
             status: "ACTIVE",
-            boundAt: admin.firestore.FieldValue.serverTimestamp(),
-            lastActiveAt: admin.firestore.FieldValue.serverTimestamp(),
+            boundAt: FieldValue.serverTimestamp(),
+            lastActiveAt: FieldValue.serverTimestamp(),
             fcmTokenHash: fcmToken ? "[SET]" : null,
-            fcmTokenUpdatedAt: fcmToken
-              ? admin.firestore.FieldValue.serverTimestamp()
-              : null,
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            fcmTokenUpdatedAt: fcmToken ? FieldValue.serverTimestamp() : null,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
           });
 
           await logAuditSafe({
@@ -379,15 +377,14 @@ export const authenticateWithRegionPassword = onCallGen2(
       const loginUpdates: Record<string, any> = {
         failedLoginCount: 0,
         lockedUntil: null,
-        lastLoginAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        lastLoginAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       };
 
       // Store FCM token for push notifications
       if (fcmToken) {
         loginUpdates.fcmToken = fcmToken;
-        loginUpdates.fcmTokenUpdatedAt =
-          admin.firestore.FieldValue.serverTimestamp();
+        loginUpdates.fcmTokenUpdatedAt = FieldValue.serverTimestamp();
       }
 
       await userDoc.ref.update(loginUpdates);
@@ -402,19 +399,23 @@ export const authenticateWithRegionPassword = onCallGen2(
 
       if (!activeBindings.empty) {
         await activeBindings.docs[0].ref.update({
-          lastActiveAt: admin.firestore.FieldValue.serverTimestamp(),
+          lastActiveAt: FieldValue.serverTimestamp(),
           appVersion: appVersion || "Unknown",
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
         });
       }
 
       // 8. Build custom claims
+      const currentSessionVersion =
+        typeof userData.sessionVersion === "number"
+          ? userData.sessionVersion
+          : 0;
       const customClaims = {
         role: userData.role,
         branchId: userData.branchId || null,
         regionNo: userData.regionNo || null,
         allowedRegionNos: userData.allowedRegionNos || [userData.regionNo],
-        sessionVersion: (userData.sessionVersion || 0) + 0, // Keep current version
+        sessionVersion: currentSessionVersion,
         mustChangePassword: userData.mustChangePassword || false,
         userNameAr: userData.userNameAr || null,
         userNameEn: userData.userNameEn || null,
@@ -422,23 +423,23 @@ export const authenticateWithRegionPassword = onCallGen2(
 
       // 9. Ensure Firebase Auth user exists with correct claims
       try {
-        await admin.auth().getUser(userId);
+        await getAuth().getUser(userId);
         // Update claims on every login to keep them fresh
-        await admin.auth().setCustomUserClaims(userId, customClaims);
+        await getAuth().setCustomUserClaims(userId, customClaims);
       } catch (e: any) {
         if (e.code === "auth/user-not-found") {
-          await admin.auth().createUser({
+          await getAuth().createUser({
             uid: userId,
             displayName: userData.userNameAr || userData.username,
           });
-          await admin.auth().setCustomUserClaims(userId, customClaims);
+          await getAuth().setCustomUserClaims(userId, customClaims);
         } else {
           throw e;
         }
       }
 
       // 10. Create custom token
-      const token = await admin.auth().createCustomToken(userId, customClaims);
+      const token = await getAuth().createCustomToken(userId, customClaims);
 
       // 11. Audit log — successful login
       await clearLoginRateLimit(rawInput);

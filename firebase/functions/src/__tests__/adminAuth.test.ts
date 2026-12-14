@@ -22,18 +22,22 @@ const mockListUsers = jest.fn().mockResolvedValue({
   ],
 });
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
+jest.mock("firebase-admin/app", () => ({
+  getApps: jest.fn(() => [{}]),
   initializeApp: jest.fn(),
-  auth: () => ({
+}));
+
+jest.mock("firebase-admin/auth", () => ({
+  getAuth: () => ({
     createUser: mockCreateUser,
     setCustomUserClaims: mockSetCustomUserClaims,
     listUsers: mockListUsers,
   }),
-  firestore: {
-    FieldValue: {
-      serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
-    },
+}));
+
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
   },
 }));
 

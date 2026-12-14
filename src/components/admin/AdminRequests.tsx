@@ -2,34 +2,7 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../../context/AppContext";
 import { RequestItem, RequestPriority, RequestType } from "../../types";
-import {
-  FilePlus,
-  Search,
-  Filter,
-  MoreVertical,
-  CheckCircle2,
-  Clock,
-  Archive,
-  Copy,
-  Edit,
-  Sliders,
-  Send,
-  Lock,
-  Layers,
-  FileSpreadsheet,
-  Calendar,
-  X,
-  Sparkles,
-  Users,
-  Building,
-  MapPin,
-  Check,
-  Info,
-  Eye,
-  Loader2,
-  Trash2,
-  AlertTriangle,
-} from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import {
   CreateRequestModal,
   EditRequestModal,
@@ -38,7 +11,6 @@ import {
 import { RequestsHeader } from "./requests/RequestsHeader";
 import { RequestsTable } from "./requests/RequestsTable";
 import { RequestFilters } from "./requests/RequestFilters";
-import { RequestTableRow } from "./requests/RequestTableRow";
 import { SaveTemplateModal } from "./requests/SaveTemplateModal";
 import { DeleteRequestModal } from "./requests/DeleteRequestModal";
 
@@ -57,7 +29,6 @@ export const AdminRequests: React.FC<Props> = ({
 }) => {
   const {
     lang,
-    dir,
     currentUser,
     requests,
     fields,

@@ -308,5 +308,18 @@ export const useFirestoreSync = () => {
       unsubDeviceBindings();
       unsubPasswordResets();
     };
-  }, [currentUser]);
+  }, [
+    currentUser,
+    setAssignments,
+    setBranches,
+    setDeviceBindings,
+    setFields,
+    setNotifications,
+    setPasswordResetRequests,
+    setRecordResponses,
+    setRecords,
+    setRegions,
+    setRequests,
+    setUsers,
+  ]);
 };

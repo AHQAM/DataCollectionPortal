@@ -4,8 +4,9 @@ module.exports = {
   testMatch: ["**/__tests__/**/*.test.ts"],
   moduleFileExtensions: ["ts", "js", "json", "node"],
   transform: {
-    "^.+\\.tsx?$": "ts-jest",
+    "^.+\\.[tj]sx?$": ["ts-jest", { diagnostics: { ignoreCodes: [151002] } }],
   },
+  transformIgnorePatterns: ["/node_modules/(?!(jose)/)"],
   testPathIgnorePatterns: [
     "firestore\\.rules\\.test\\.ts",
     "storage\\.rules\\.test\\.ts",

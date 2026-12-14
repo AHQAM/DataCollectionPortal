@@ -1,9 +1,10 @@
-import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import { createHash } from "crypto";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { db } from "./config/db";
 import { USER_ROLES } from "./roles";
 import { logAuditSafe } from "./auditLogger";
+import { assertSupervisorBranchScope } from "./config/access";
 
 function parseTimestampMillis(ts: any): number | null {
   if (!ts) return null;
@@ -152,8 +153,10 @@ export const submitResponse = onCallGen2(async (data, context) => {
     recData = record.data()!;
     const userRole = context.auth.token.role;
 
-    // Allow Rep assigned to record, or Supervisor/Admin
-    if (userRole !== USER_ROLES.ADMIN && userRole !== USER_ROLES.SUPERVISOR) {
+    // Allow Rep assigned to record, Supervisor within branch scope, or Admin
+    if (userRole === USER_ROLES.SUPERVISOR) {
+      assertSupervisorBranchScope(context, recData.branchId);
+    } else if (userRole !== USER_ROLES.ADMIN) {
       if (
         recData.assignedUserId &&
         recData.assignedUserId !== context.auth.uid
@@ -177,7 +180,7 @@ export const submitResponse = onCallGen2(async (data, context) => {
               .update(`${context.auth.uid}:${submissionIdempotencyKey}`)
               .digest("hex"),
           );
-  const now = admin.firestore.FieldValue.serverTimestamp();
+  const now = FieldValue.serverTimestamp();
 
   const txResult = await db.runTransaction(async (transaction) => {
     // --- STEP 1: ALL READS MUST OCCUR BEFORE ANY WRITES ---
@@ -378,8 +381,19 @@ export const saveDraftResponse = onCallGen2(async (data, context) => {
 
   const { requestId, recordId, activityId, formData, clientUpdatedAt } =
     data || {};
-  if (!recordId || !formData || typeof formData !== "object") {
+  if (
+    !isValidIdentifier(recordId) ||
+    (requestId !== undefined && !isValidIdentifier(requestId)) ||
+    !formData ||
+    typeof formData !== "object" ||
+    Array.isArray(formData)
+  ) {
     throw new HttpsError("invalid-argument", "Invalid draft payload.");
+  }
+  if (
+    Buffer.byteLength(JSON.stringify(formData), "utf8") > MAX_FORM_DATA_BYTES
+  ) {
+    throw new HttpsError("invalid-argument", "Draft payload is too large.");
   }
 
   const recordRef = db.collection("records").doc(recordId);
@@ -387,6 +401,24 @@ export const saveDraftResponse = onCallGen2(async (data, context) => {
 
   const isNewRecord = !record.exists;
   let recData: FirebaseFirestore.DocumentData | null = null;
+
+  if (!isNewRecord) {
+    const existingRec = record.data()!;
+    const userRole = context.auth.token.role;
+    if (userRole === USER_ROLES.SUPERVISOR) {
+      assertSupervisorBranchScope(context, existingRec.branchId);
+    } else if (userRole !== USER_ROLES.ADMIN) {
+      if (
+        existingRec.assignedUserId &&
+        existingRec.assignedUserId !== context.auth.uid
+      ) {
+        throw new HttpsError(
+          "permission-denied",
+          "Record is not assigned to this user.",
+        );
+      }
+    }
+  }
 
   if (isNewRecord && requestId) {
     const userDoc = await db.collection("users").doc(context.auth.uid).get();
@@ -422,7 +454,7 @@ export const saveDraftResponse = onCallGen2(async (data, context) => {
   }
 
   const responseRef = db.collection("responses").doc(recordId);
-  const now = admin.firestore.FieldValue.serverTimestamp();
+  const now = FieldValue.serverTimestamp();
 
   const txResult = await db.runTransaction(async (transaction) => {
     // 1. ALL READS FIRST

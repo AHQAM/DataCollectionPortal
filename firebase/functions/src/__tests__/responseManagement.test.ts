@@ -61,13 +61,9 @@ jest.mock("../config/db", () => {
   };
 });
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: {
-    FieldValue: {
-      serverTimestamp: jest.fn().mockReturnValue("MOCK_TIMESTAMP"),
-    },
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: jest.fn().mockReturnValue("MOCK_TIMESTAMP"),
   },
 }));
 
@@ -408,6 +404,50 @@ describe("Response Management Cloud Functions & Concurrency", () => {
       expect(result.success).toBe(true);
       expect(result.conflict).toBe(true);
       expect(result.reason).toBe("SERVER_NEWER");
+    });
+
+    it("rejects draft save by a representative who is not assigned to the record", async () => {
+      await expect(
+        wrappedSaveDraftResponse(
+          {
+            requestId: "req-1",
+            recordId: "rec-1",
+            formData: { draftQuestion: "Unauthorized edit" },
+          },
+          { auth: { uid: "rep-other", token: { role: "REP" } } },
+        ),
+      ).rejects.toThrow(/Record is not assigned to this user/i);
+    });
+
+    it("rejects draft save by a supervisor outside the record's branch", async () => {
+      await expect(
+        wrappedSaveDraftResponse(
+          {
+            requestId: "req-1",
+            recordId: "rec-1",
+            formData: { draftQuestion: "Cross-branch edit" },
+          },
+          {
+            auth: {
+              uid: "sup-other",
+              token: { role: "SUPERVISOR", branchId: "branch-2" },
+            },
+          },
+        ),
+      ).rejects.toThrow(/outside your branch scope/i);
+    });
+
+    it("rejects oversized draft payloads", async () => {
+      await expect(
+        wrappedSaveDraftResponse(
+          {
+            requestId: "req-1",
+            recordId: "rec-1",
+            formData: { notes: "x".repeat(256 * 1024) },
+          },
+          { auth: { uid: "rep-1", token: { role: "REP" } } },
+        ),
+      ).rejects.toThrow(/Draft payload is too large/i);
     });
   });
 });

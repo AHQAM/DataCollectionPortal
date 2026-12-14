@@ -34,7 +34,10 @@ export const verifyActiveSession = async (
     );
   }
 
-  if (userData.sessionVersion !== context.auth.token.sessionVersion) {
+  const currentSessionVersion =
+    typeof userData.sessionVersion === "number" ? userData.sessionVersion : 0;
+
+  if (currentSessionVersion !== context.auth.token.sessionVersion) {
     throw new HttpsError(
       "unauthenticated",
       "انتهت صلاحية الجلسة. | Session is no longer valid.",

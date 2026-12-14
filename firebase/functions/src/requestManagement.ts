@@ -1,26 +1,41 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
-import { v4 as uuidv4 } from "uuid";
-import { onCallGen2, HttpsError, CallableContextCompat } from "./config/gen2";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { onCallGen2, HttpsError } from "./config/gen2";
 import { sendNotificationInternal } from "./notificationService";
 import { USER_ROLES } from "./roles";
 import { logAuditSafe } from "./auditLogger";
+import {
+  assertAdminOrSupervisor,
+  assertRequestBranchScope,
+} from "./config/access";
+import { BatchOp, commitChunkedBatch } from "./config/batch";
 
-const checkAdminOrSupervisor = (context: CallableContextCompat) => {
-  if (!context.auth) {
-    throw new HttpsError("unauthenticated", "User must be authenticated.");
-  }
-  const role = context.auth.token.role;
-  if (role !== USER_ROLES.ADMIN && role !== USER_ROLES.SUPERVISOR) {
-    throw new HttpsError(
-      "permission-denied",
-      "Only admins or supervisors can perform this action.",
-    );
-  }
-};
+const DRAFT_UPDATE_ALLOWED_FIELDS = new Set([
+  "titleAr",
+  "titleEn",
+  "descriptionAr",
+  "descriptionEn",
+  "dueAt",
+  "startAt",
+  "priority",
+  "category",
+  "tags",
+  "requestType",
+  "allowEditAfterSubmit",
+  "allowEditAfterDueDate",
+  "requireSupervisorApproval",
+  "completionRule",
+  "targetRegions",
+]);
+
+const ADMIN_ONLY_DRAFT_FIELDS = new Set([
+  "branchId",
+  "targetBranches",
+  "requestCode",
+]);
 
 export const createRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const {
     titleAr,
@@ -91,9 +106,7 @@ export const createRequest = onCallGen2(async (data, context) => {
     tags: tags || ["ميداني"],
     startAt: new Date().toISOString(),
     dueAt: dueDate
-      ? admin.firestore.Timestamp.fromDate(new Date(dueDate))
-          .toDate()
-          .toISOString()
+      ? Timestamp.fromDate(new Date(dueDate)).toDate().toISOString()
       : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
     allowEditAfterSubmit: allowEditAfterSubmit ?? true,
     allowEditAfterDueDate: allowEditAfterDueDate ?? false,
@@ -119,10 +132,15 @@ export const createRequest = onCallGen2(async (data, context) => {
 });
 
 export const updateDraftRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId, updates } = data;
-  if (!requestId || !updates) {
+  if (
+    !requestId ||
+    !updates ||
+    typeof updates !== "object" ||
+    Array.isArray(updates)
+  ) {
     throw new HttpsError(
       "invalid-argument",
       "requestId and updates are required.",
@@ -136,18 +154,38 @@ export const updateDraftRequest = onCallGen2(async (data, context) => {
     throw new HttpsError("not-found", "Request not found.");
   }
 
-  if (
-    requestDoc.data()?.status !== "Draft" &&
-    requestDoc.data()?.status !== "draft"
-  ) {
+  const requestData = requestDoc.data();
+  assertRequestBranchScope(context, requestData);
+
+  if (requestData?.status !== "Draft" && requestData?.status !== "draft") {
     throw new HttpsError(
       "failed-precondition",
       "Can only update draft requests.",
     );
   }
 
+  const isAdmin = context.auth!.token.role === USER_ROLES.ADMIN;
+  const safeUpdates: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(
+    updates as Record<string, unknown>,
+  )) {
+    if (
+      DRAFT_UPDATE_ALLOWED_FIELDS.has(key) ||
+      (isAdmin && ADMIN_ONLY_DRAFT_FIELDS.has(key))
+    ) {
+      safeUpdates[key] = value;
+    }
+  }
+
+  if (Object.keys(safeUpdates).length === 0) {
+    throw new HttpsError(
+      "invalid-argument",
+      "No allowed draft fields were provided.",
+    );
+  }
+
   await requestRef.update({
-    ...updates,
+    ...safeUpdates,
     updatedAt: new Date().toISOString(),
   });
 
@@ -155,7 +193,7 @@ export const updateDraftRequest = onCallGen2(async (data, context) => {
 });
 
 export const publishRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId } = data;
   if (!requestId) {
@@ -170,6 +208,7 @@ export const publishRequest = onCallGen2(async (data, context) => {
   }
 
   const requestData = requestDoc.data()!;
+  assertRequestBranchScope(context, requestData);
 
   const updates: any = {
     status: "Published",
@@ -259,14 +298,21 @@ export const publishRequest = onCallGen2(async (data, context) => {
 });
 
 export const closeRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId } = data;
   if (!requestId) {
     throw new HttpsError("invalid-argument", "requestId is required.");
   }
 
-  await db.collection("requests").doc(requestId).update({
+  const requestRef = db.collection("requests").doc(requestId);
+  const requestDoc = await requestRef.get();
+  if (!requestDoc.exists) {
+    throw new HttpsError("not-found", "Request not found.");
+  }
+  assertRequestBranchScope(context, requestDoc.data());
+
+  await requestRef.update({
     status: "Closed",
     closedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -276,14 +322,21 @@ export const closeRequest = onCallGen2(async (data, context) => {
 });
 
 export const archiveRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId } = data;
   if (!requestId) {
     throw new HttpsError("invalid-argument", "requestId is required.");
   }
 
-  await db.collection("requests").doc(requestId).update({
+  const requestRef = db.collection("requests").doc(requestId);
+  const requestDoc = await requestRef.get();
+  if (!requestDoc.exists) {
+    throw new HttpsError("not-found", "Request not found.");
+  }
+  assertRequestBranchScope(context, requestDoc.data());
+
+  await requestRef.update({
     status: "Archived",
     archivedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -293,14 +346,21 @@ export const archiveRequest = onCallGen2(async (data, context) => {
 });
 
 export const reopenRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId } = data;
   if (!requestId) {
     throw new HttpsError("invalid-argument", "requestId is required.");
   }
 
-  await db.collection("requests").doc(requestId).update({
+  const requestRef = db.collection("requests").doc(requestId);
+  const requestDoc = await requestRef.get();
+  if (!requestDoc.exists) {
+    throw new HttpsError("not-found", "Request not found.");
+  }
+  assertRequestBranchScope(context, requestDoc.data());
+
+  await requestRef.update({
     status: "Published",
     updatedAt: new Date().toISOString(),
   });
@@ -309,7 +369,7 @@ export const reopenRequest = onCallGen2(async (data, context) => {
 });
 
 export const cloneRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId } = data;
   if (!requestId) {
@@ -324,6 +384,7 @@ export const cloneRequest = onCallGen2(async (data, context) => {
   }
 
   const srcData = srcDoc.data()!;
+  assertRequestBranchScope(context, srcData);
   const newRequestId =
     "REQ-" + Math.random().toString(36).substring(2, 8).toUpperCase();
   const finalRequestCode = (srcData.requestCode || "REQ") + "-COPY";
@@ -348,8 +409,9 @@ export const cloneRequest = onCallGen2(async (data, context) => {
     archivedAt: null,
   };
 
-  const batch = db.batch();
-  batch.set(newRequestRef, newRequestData);
+  const ops: BatchOp[] = [
+    { type: "set", ref: newRequestRef, data: newRequestData },
+  ];
 
   // Copy request fields
   const fieldsSnapshot = await db
@@ -360,16 +422,20 @@ export const cloneRequest = onCallGen2(async (data, context) => {
   fieldsSnapshot.docs.forEach((doc) => {
     const fData = doc.data();
     const newFieldRef = db.collection("request_fields").doc();
-    batch.set(newFieldRef, {
-      ...fData,
-      fieldId: newFieldRef.id,
-      requestId: newRequestId,
-      activityId: newRequestId,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    ops.push({
+      type: "set",
+      ref: newFieldRef,
+      data: {
+        ...fData,
+        fieldId: newFieldRef.id,
+        requestId: newRequestId,
+        activityId: newRequestId,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
     });
   });
 
-  await batch.commit();
+  await commitChunkedBatch(ops);
 
   return {
     success: true,
@@ -381,7 +447,7 @@ export const cloneRequest = onCallGen2(async (data, context) => {
 });
 
 export const deleteRequest = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
   const { requestId } = data || {};
   if (!requestId || typeof requestId !== "string") {
     throw new HttpsError("invalid-argument", "requestId is required.");
@@ -392,35 +458,43 @@ export const deleteRequest = onCallGen2(async (data, context) => {
   if (!requestDoc.exists) {
     throw new HttpsError("not-found", "Request not found.");
   }
+  assertRequestBranchScope(context, requestDoc.data());
 
-  // Batch delete fields, assignments, records, and the request itself
-  const batch = db.batch();
+  // Chunked batch delete fields, assignments, records, responses, and the request itself
+  const ops: BatchOp[] = [];
 
   // 1. Delete request fields
   const fieldsSnap = await db
     .collection("request_fields")
     .where("requestId", "==", requestId)
     .get();
-  fieldsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+  fieldsSnap.docs.forEach((doc) => ops.push({ type: "delete", ref: doc.ref }));
 
   // 2. Delete assignments
   const asgSnap = await db
     .collection("assignments")
     .where("requestId", "==", requestId)
     .get();
-  asgSnap.docs.forEach((doc) => batch.delete(doc.ref));
+  asgSnap.docs.forEach((doc) => ops.push({ type: "delete", ref: doc.ref }));
 
   // 3. Delete records
   const recSnap = await db
     .collection("records")
     .where("requestId", "==", requestId)
     .get();
-  recSnap.docs.forEach((doc) => batch.delete(doc.ref));
+  recSnap.docs.forEach((doc) => ops.push({ type: "delete", ref: doc.ref }));
 
-  // 4. Delete the request document
-  batch.delete(requestRef);
+  // 4. Delete responses (avoid orphaned responses)
+  const respSnap = await db
+    .collection("responses")
+    .where("requestId", "==", requestId)
+    .get();
+  respSnap.docs.forEach((doc) => ops.push({ type: "delete", ref: doc.ref }));
 
-  await batch.commit();
+  // 5. Delete the request document
+  ops.push({ type: "delete", ref: requestRef });
+
+  await commitChunkedBatch(ops);
 
   await logAuditSafe({
     userId: context.auth!.uid,

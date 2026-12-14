@@ -1,12 +1,14 @@
-import * as admin from "firebase-admin";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { db } from "./config/db";
 import { v4 as uuidv4 } from "uuid";
 import { randomBytes } from "crypto";
 import { logAuditSafe } from "./auditLogger";
-import { hashPassword } from "./auth";
+import { hashPassword, verifyPassword } from "./auth";
 import { USER_ROLES } from "./roles";
 import { validatePassword } from "./config/passwordPolicy";
+import { BatchOp, commitChunkedBatch } from "./config/batch";
 
 /**
  * Cloud Function: createUser
@@ -96,8 +98,8 @@ export const createUser = onCallGen2(async (data, context) => {
       maxAllowedDevices: 1,
       fcmToken: null,
       fcmTokenUpdatedAt: null,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
       deletedAt: null,
       deletedBy: null,
     };
@@ -201,7 +203,7 @@ export const updateUser = onCallGen2(async (data, context) => {
       );
     }
 
-    safeUpdates.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+    safeUpdates.updatedAt = FieldValue.serverTimestamp();
     await userRef.update(safeUpdates);
 
     // Update custom claims if role or regions changed
@@ -213,7 +215,7 @@ export const updateUser = onCallGen2(async (data, context) => {
       const updatedDoc = await userRef.get();
       const updatedData = updatedDoc.data()!;
       try {
-        await admin.auth().setCustomUserClaims(targetUserId, {
+        await getAuth().setCustomUserClaims(targetUserId, {
           role: updatedData.role,
           branchId: updatedData.branchId || null,
           allowedRegionNos: updatedData.allowedRegionNos || [
@@ -297,7 +299,7 @@ export const deleteUser = onCallGen2(async (data, context) => {
 
     // Hard delete from Auth
     try {
-      await admin.auth().deleteUser(targetUserId);
+      await getAuth().deleteUser(targetUserId);
     } catch (e) {
       console.warn("Could not delete from auth:", e);
     }
@@ -396,13 +398,25 @@ export const importUsersBatch = onCallGen2(async (data, context) => {
       }>,
     };
 
-    const batch = db.batch();
+    const ops: BatchOp[] = [];
+    const allowedImportRoles = new Set<string>([
+      USER_ROLES.REP,
+      USER_ROLES.SUPERVISOR,
+      USER_ROLES.ADMIN,
+    ]);
 
     for (const user of users) {
-      const username = String(user.username || user.regionNo).trim();
+      const username = String(user.username || user.regionNo || "").trim();
+      const targetRole = user.role || USER_ROLES.REP;
 
       if (!username || !user.userNameAr || !user.branchId) {
         results.errors.push(`Skipped: Missing required fields for ${username}`);
+        results.skipped++;
+        continue;
+      }
+
+      if (!allowedImportRoles.has(targetRole)) {
+        results.errors.push(`Skipped: Invalid role for ${username}`);
         results.skipped++;
         continue;
       }
@@ -423,10 +437,14 @@ export const importUsersBatch = onCallGen2(async (data, context) => {
           const merged = Array.from(
             new Set([...currentAllowed, ...newAllowed]),
           );
-          batch.update(existingDoc.ref, {
-            allowedRegionNos: merged,
-            branchId: user.branchId || existingData.branchId,
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ops.push({
+            type: "update",
+            ref: existingDoc.ref,
+            data: {
+              allowedRegionNos: merged,
+              branchId: user.branchId || existingData.branchId,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
           });
           results.updated++;
         }
@@ -442,40 +460,44 @@ export const importUsersBatch = onCallGen2(async (data, context) => {
         String(user.regionNo || username).trim(),
       ];
 
-      batch.set(userRef, {
-        userId,
-        username,
-        regionNo: String(user.regionNo || username).trim(),
-        allowedRegionNos: allowedRegions,
-        userNo: user.userNo || username,
-        userNameAr: user.userNameAr.trim(),
-        userNameEn: user.userNameEn?.trim() || null,
-        email: user.email?.trim() || null,
-        mobile: user.mobile?.trim() || null,
-        branchId: user.branchId,
-        role: user.role || "REP",
-        passwordHash,
-        mustChangePassword: true,
-        isActive: true,
-        failedLoginCount: 0,
-        lockedUntil: null,
-        lastLoginAt: null,
-        passwordChangedAt: null,
-        sessionVersion: 1,
-        deviceBindingStatus: "UNBOUND",
-        boundDeviceIdHash: null,
-        boundDevicePlatform: null,
-        boundDeviceLabel: null,
-        maxAllowedDevices: 1,
-        fcmToken: null,
-        fcmTokenUpdatedAt: null,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        deletedAt: null,
-        deletedBy: null,
+      ops.push({
+        type: "set",
+        ref: userRef,
+        data: {
+          userId,
+          username,
+          regionNo: String(user.regionNo || username).trim(),
+          allowedRegionNos: allowedRegions,
+          userNo: user.userNo || username,
+          userNameAr: user.userNameAr.trim(),
+          userNameEn: user.userNameEn?.trim() || null,
+          email: user.email?.trim() || null,
+          mobile: user.mobile?.trim() || null,
+          branchId: user.branchId,
+          role: targetRole,
+          passwordHash,
+          mustChangePassword: true,
+          isActive: true,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          lastLoginAt: null,
+          passwordChangedAt: null,
+          sessionVersion: 1,
+          deviceBindingStatus: "UNBOUND",
+          boundDeviceIdHash: null,
+          boundDevicePlatform: null,
+          boundDeviceLabel: null,
+          maxAllowedDevices: 1,
+          fcmToken: null,
+          fcmTokenUpdatedAt: null,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+          deletedAt: null,
+          deletedBy: null,
+        },
       });
 
-      if (user.role === "SUPERVISOR" || user.role === "ADMIN") {
+      if (targetRole === "SUPERVISOR" || targetRole === "ADMIN") {
         try {
           const createPayload: any = {
             uid: userId,
@@ -485,11 +507,12 @@ export const importUsersBatch = onCallGen2(async (data, context) => {
           if (user.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email)) {
             createPayload.email = user.email;
           }
-          await admin.auth().createUser(createPayload);
-          await admin.auth().setCustomUserClaims(userId, {
-            role: user.role,
+          await getAuth().createUser(createPayload);
+          await getAuth().setCustomUserClaims(userId, {
+            role: targetRole,
             branchId: user.branchId || null,
             allowedRegionNos: allowedRegions,
+            sessionVersion: 1,
             mustChangePassword: true,
           });
         } catch (e: any) {
@@ -508,7 +531,7 @@ export const importUsersBatch = onCallGen2(async (data, context) => {
       results.created++;
     }
 
-    await batch.commit();
+    await commitChunkedBatch(ops);
 
     await logAuditSafe({
       userId: context.auth.uid,
@@ -559,7 +582,8 @@ export const updateUserProfile = onCallGen2(async (data, context) => {
   }
 
   const userId = context.auth.uid;
-  const { newUsername, newPassword, userNameAr, userNameEn } = data || {};
+  const { currentPassword, newUsername, newPassword, userNameAr, userNameEn } =
+    data || {};
 
   try {
     const userRef = db.collection("users").doc(userId);
@@ -574,7 +598,7 @@ export const updateUserProfile = onCallGen2(async (data, context) => {
 
     const userData = userDoc.data()!;
     const updates: Record<string, any> = {
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     };
 
     // If updating username:
@@ -609,16 +633,47 @@ export const updateUserProfile = onCallGen2(async (data, context) => {
 
     // If updating password:
     if (newPassword && typeof newPassword === "string" && newPassword.trim()) {
+      const isForcedChange = userData.mustChangePassword === true;
+      if (!isForcedChange) {
+        if (!currentPassword || typeof currentPassword !== "string") {
+          throw new HttpsError(
+            "invalid-argument",
+            "كلمة المرور الحالية مطلوبة. | Current password is required.",
+          );
+        }
+        const isCurrentValid = await verifyPassword(
+          currentPassword,
+          userData.passwordHash,
+        );
+        if (!isCurrentValid) {
+          throw new HttpsError(
+            "unauthenticated",
+            "كلمة المرور الحالية غير صحيحة. | Current password is incorrect.",
+          );
+        }
+      }
+
       validatePassword(newPassword, "كلمة المرور | Password");
+      const isSameAsCurrent = userData.passwordHash
+        ? await verifyPassword(newPassword, userData.passwordHash)
+        : false;
+      if (isSameAsCurrent) {
+        throw new HttpsError(
+          "invalid-argument",
+          "لا يمكن استخدام نفس كلمة المرور الحالية. | Cannot reuse current password.",
+        );
+      }
+
       const newHash = await hashPassword(newPassword);
+      const newSessionVersion = (userData.sessionVersion || 0) + 1;
       updates.passwordHash = newHash;
       updates.mustChangePassword = false;
-      updates.passwordChangedAt = admin.firestore.FieldValue.serverTimestamp();
-      updates.sessionVersion = (userData.sessionVersion || 0) + 1;
+      updates.passwordChangedAt = FieldValue.serverTimestamp();
+      updates.sessionVersion = newSessionVersion;
 
       // Update Native Firebase Auth password if exists
       try {
-        await admin.auth().updateUser(userId, { password: newPassword });
+        await getAuth().updateUser(userId, { password: newPassword });
       } catch (authErr: any) {
         if (authErr.code !== "auth/user-not-found") {
           console.warn(
@@ -627,6 +682,20 @@ export const updateUserProfile = onCallGen2(async (data, context) => {
           );
         }
       }
+
+      // Sync updated sessionVersion to custom claims so the caller is not locked out
+      try {
+        await getAuth().setCustomUserClaims(userId, {
+          role: userData.role,
+          branchId: userData.branchId || null,
+          regionNo: userData.regionNo || null,
+          allowedRegionNos: userData.allowedRegionNos || [userData.regionNo],
+          sessionVersion: newSessionVersion,
+          mustChangePassword: false,
+        });
+      } catch (claimsErr) {
+        console.warn("Could not update custom claims:", claimsErr);
+      }
     }
 
     await userRef.update(updates);
@@ -634,7 +703,7 @@ export const updateUserProfile = onCallGen2(async (data, context) => {
     // Update display name in native auth if userNameAr was updated
     if (updates.userNameAr || updates.username) {
       try {
-        await admin.auth().updateUser(userId, {
+        await getAuth().updateUser(userId, {
           displayName: updates.userNameAr || updates.username,
         });
       } catch (error) {

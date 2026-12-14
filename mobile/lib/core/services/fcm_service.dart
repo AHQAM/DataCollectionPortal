@@ -124,22 +124,25 @@ class FcmService {
   }
 
   /// Setup foreground message listener to show in-app banner/SnackBar
-  void setupForegroundNotificationHandler(BuildContext context) {
+  void setupForegroundNotificationHandler({
+    required GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey,
+    required GoRouter router,
+  }) {
     try {
       if (Firebase.apps.isEmpty) return;
     } catch (_) {
       return;
     }
     _foregroundMessageSubscription?.cancel();
-    // Capture ScaffoldMessengerState synchronously before the async listener
-    // to satisfy use_build_context_synchronously lint rule.
-    final messenger = ScaffoldMessenger.of(context);
     _foregroundMessageSubscription = FirebaseMessaging.onMessage.listen((
       RemoteMessage message,
     ) {
       debugPrint('Foreground FCM message received: ${message.messageId}');
       final notification = message.notification;
       if (notification == null) return;
+
+      final messenger = scaffoldMessengerKey.currentState;
+      if (messenger == null) return;
 
       final title = notification.title ?? 'إشعار جديد';
       final body = notification.body ?? '';
@@ -192,7 +195,6 @@ class FcmService {
             label: 'عرض',
             textColor: AppConstants.accentColor,
             onPressed: () {
-              final router = GoRouter.of(context);
               if (requestId != null && requestId.toString().isNotEmpty) {
                 router.push(
                   '/request/$requestId/records?activityId=$requestId&title=${Uri.encodeComponent(title)}',

@@ -1,5 +1,5 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 
 /**
  * Centralized audit logging utility.
@@ -41,7 +41,7 @@ export async function createAuditLog(entry: AuditLogEntry): Promise<string> {
     requestId: entry.requestId || null,
     recordId: entry.recordId || null,
     detailsJson: sanitizedDetails ? JSON.stringify(sanitizedDetails) : null,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
     sessionIdentifier: entry.sessionIdentifier || null,
     deviceBindingId: entry.deviceBindingId || null,
   });

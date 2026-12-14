@@ -96,10 +96,17 @@ service firebase.storage {
 
     // ============================================================
     // EXPORTS: /exports/{requestId}/{filename}
-    // Admin and authorized supervisors
+    // Admin and branch-scoped supervisors
     // ============================================================
     match /exports/{requestId}/{fileName} {
-      allow read: if isAdmin() || isSupervisor();
+      allow read: if isAdmin()
+        || (isSupervisor()
+          && (firestore.get(
+                /databases/datacollectionportal/documents/requests/$(requestId)
+              ).data.branchId == request.auth.token.branchId
+            || firestore.get(
+                /databases/datacollectionportal/documents/requests/$(requestId)
+              ).data.targetBranches.hasAny([request.auth.token.branchId])));
       allow create: if isAdmin() && isValidFileSize() && isAllowedType();
       allow update, delete: if false;
     }

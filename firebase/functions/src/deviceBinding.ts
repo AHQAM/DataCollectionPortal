@@ -1,5 +1,6 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
+import { getAuth } from "firebase-admin/auth";
+import { DocumentSnapshot, FieldValue } from "firebase-admin/firestore";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { logAuditSafe } from "./auditLogger";
 import { USER_ROLES } from "./roles";
@@ -57,7 +58,7 @@ export const releaseDevice = onCallGen2(async (data, context) => {
       fcmToken: null,
       fcmTokenUpdatedAt: null,
       sessionVersion: (userData.sessionVersion || 0) + 1,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     // Update deviceBindings log
@@ -72,10 +73,10 @@ export const releaseDevice = onCallGen2(async (data, context) => {
       snapshot.docs.forEach((doc) => {
         batch.update(doc.ref, {
           status: "RELEASED",
-          releasedAt: admin.firestore.FieldValue.serverTimestamp(),
+          releasedAt: FieldValue.serverTimestamp(),
           releasedBy: context.auth!.uid,
           releaseReason: reason || "Admin requested release",
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
         });
       });
       await batch.commit();
@@ -83,7 +84,7 @@ export const releaseDevice = onCallGen2(async (data, context) => {
 
     // Revoke Firebase refresh tokens — forces re-login
     try {
-      await admin.auth().revokeRefreshTokens(targetUserId);
+      await getAuth().revokeRefreshTokens(targetUserId);
     } catch (e) {
       console.warn("Could not revoke tokens:", e);
     }
@@ -160,7 +161,7 @@ export const replaceDevice = onCallGen2(async (data, context) => {
       boundDevicePlatform: null,
       boundDeviceLabel: null,
       sessionVersion: (userDoc.data()?.sessionVersion || 0) + 1,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     // Mark existing bindings as replaced
@@ -175,10 +176,10 @@ export const replaceDevice = onCallGen2(async (data, context) => {
       snapshot.docs.forEach((doc) => {
         batch.update(doc.ref, {
           status: "REPLACED",
-          releasedAt: admin.firestore.FieldValue.serverTimestamp(),
+          releasedAt: FieldValue.serverTimestamp(),
           releasedBy: context.auth!.uid,
           releaseReason: reason || "Device replacement",
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
         });
       });
       await batch.commit();
@@ -186,7 +187,7 @@ export const replaceDevice = onCallGen2(async (data, context) => {
 
     // Revoke tokens to force re-login
     try {
-      await admin.auth().revokeRefreshTokens(targetUserId);
+      await getAuth().revokeRefreshTokens(targetUserId);
     } catch (e) {
       console.warn("Could not revoke tokens:", e);
     }
@@ -244,7 +245,7 @@ export const forceLogoutUser = onCallGen2(async (data, context) => {
 
   try {
     // Revoke all refresh tokens
-    await admin.auth().revokeRefreshTokens(targetUserId);
+    await getAuth().revokeRefreshTokens(targetUserId);
 
     // Increment session version so old tokens become invalid at custom claim level too
     const userRef = db.collection("users").doc(targetUserId);
@@ -255,11 +256,11 @@ export const forceLogoutUser = onCallGen2(async (data, context) => {
       const newSessionVersion = (userData.sessionVersion || 0) + 1;
       await userRef.update({
         sessionVersion: newSessionVersion,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       });
 
       try {
-        await admin.auth().setCustomUserClaims(targetUserId, {
+        await getAuth().setCustomUserClaims(targetUserId, {
           role: userData.role,
           branchId: userData.branchId || null,
           allowedRegionNos: userData.allowedRegionNos || [userData.regionNo],
@@ -322,7 +323,7 @@ export const rejectDeviceReplacement = onCallGen2(async (data, context) => {
   }
 
   try {
-    let targetDoc: admin.firestore.DocumentSnapshot | null = null;
+    let targetDoc: DocumentSnapshot | null = null;
     if (bindingId) {
       const docRef = db.collection("deviceBindings").doc(bindingId);
       const docSnap = await docRef.get();
@@ -351,15 +352,15 @@ export const rejectDeviceReplacement = onCallGen2(async (data, context) => {
       const targetUserId = targetDoc.data()?.userId;
       await targetDoc.ref.update({
         status: "REJECTED",
-        rejectedAt: admin.firestore.FieldValue.serverTimestamp(),
+        rejectedAt: FieldValue.serverTimestamp(),
         rejectedBy: context.auth.uid,
         rejectionReason: reason || "Admin rejected replacement",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       });
       if (targetDoc.data()?.status === "PENDING_REPLACEMENT" && targetUserId) {
         await db.collection("users").doc(targetUserId).update({
           deviceBindingStatus: "BOUND",
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
         });
       }
     }

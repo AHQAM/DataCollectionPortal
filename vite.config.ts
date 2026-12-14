@@ -134,17 +134,46 @@ export default defineConfig(({ command, mode }) => {
       chunkSizeWarningLimit: 550, // Accommodates Firestore SDK (~512KB minified) without suppressing warnings for large application chunks
       rollupOptions: {
         output: {
-          manualChunks: {
-            "vendor-react": ["react", "react-dom"],
-            "vendor-firestore": ["firebase/firestore"],
-            "vendor-firebase": [
-              "firebase/app",
-              "firebase/auth",
-              "firebase/functions",
-              "firebase/storage",
-            ],
-            "vendor-icons": ["lucide-react"],
-            "vendor-utils": ["zustand", "@tanstack/react-query"],
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (
+              id.includes("firebase/firestore") ||
+              id.includes("@firebase/firestore")
+            ) {
+              return "vendor-firestore";
+            }
+            if (id.includes("firebase") || id.includes("@firebase")) {
+              return "vendor-firebase";
+            }
+            if (id.includes("@sentry")) {
+              return "vendor-sentry";
+            }
+            if (id.includes("motion") || id.includes("framer-motion")) {
+              return "vendor-motion";
+            }
+            if (id.includes("i18next")) {
+              return "vendor-i18n";
+            }
+            if (id.includes("lucide-react")) {
+              return "vendor-icons";
+            }
+            if (id.includes("xlsx")) {
+              return "vendor-xlsx";
+            }
+            if (
+              id.includes("react-dom") ||
+              id.includes("/react/") ||
+              id.includes("scheduler")
+            ) {
+              return "vendor-react";
+            }
+            if (
+              id.includes("zustand") ||
+              id.includes("@tanstack/react-query") ||
+              id.includes("zod")
+            ) {
+              return "vendor-utils";
+            }
           },
         },
       },

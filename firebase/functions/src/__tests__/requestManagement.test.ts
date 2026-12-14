@@ -1,4 +1,3 @@
-import * as admin from "firebase-admin";
 import fft from "firebase-functions-test";
 
 const testEnv = fft();
@@ -10,10 +9,13 @@ jest.mock("../config/db", () => ({
   },
 }));
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: jest.fn(),
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: {
+    serverTimestamp: jest.fn().mockReturnValue("TIMESTAMP"),
+  },
+  Timestamp: {
+    fromDate: jest.fn((d: Date) => ({ toDate: () => d })),
+  },
 }));
 
 import { db } from "../config/db";
@@ -201,5 +203,77 @@ describe("Request Management - publishRequest", () => {
     const updateCallArg = requestRefMock.update.mock.calls[0][0];
     expect(updateCallArg.schemaSnapshot).toBeUndefined();
     expect(updateCallArg.formSchemaVersion).toBeUndefined();
+  });
+
+  it("blocks supervisors from publishing requests outside their branch scope", async () => {
+    const requestRefMock = {
+      get: jest.fn().mockResolvedValue({
+        exists: true,
+        data: () => ({
+          branchId: "branch-1",
+          targetBranches: ["branch-1"],
+          status: "Draft",
+        }),
+      }),
+      update: jest.fn().mockResolvedValue(true),
+    };
+    dbMock.collection.mockReturnValue({
+      doc: jest.fn().mockReturnValue(requestRefMock),
+    });
+
+    await expect(
+      wrappedPublishRequest(
+        { requestId: "REQ-B1" },
+        {
+          auth: {
+            uid: "sup-2",
+            token: { role: "SUPERVISOR", branchId: "branch-2" },
+          },
+        },
+      ),
+    ).rejects.toThrow(/outside your branch scope/i);
+    expect(requestRefMock.update).not.toHaveBeenCalled();
+  });
+
+  it("strips disallowed fields in updateDraftRequest to prevent mass assignment", async () => {
+    const wrappedUpdateDraftRequest = testEnv.wrap(updateDraftRequest);
+    const requestRefMock = {
+      get: jest.fn().mockResolvedValue({
+        exists: true,
+        data: () => ({
+          branchId: "branch-1",
+          targetBranches: ["branch-1"],
+          status: "Draft",
+        }),
+      }),
+      update: jest.fn().mockResolvedValue(true),
+    };
+    dbMock.collection.mockReturnValue({
+      doc: jest.fn().mockReturnValue(requestRefMock),
+    });
+
+    await wrappedUpdateDraftRequest(
+      {
+        requestId: "REQ-B1",
+        updates: {
+          titleAr: "عنوان محدث",
+          status: "Published",
+          branchId: "branch-hacked",
+          createdBy: "attacker",
+        },
+      },
+      {
+        auth: {
+          uid: "sup-1",
+          token: { role: "SUPERVISOR", branchId: "branch-1" },
+        },
+      },
+    );
+
+    const updateArg = requestRefMock.update.mock.calls[0][0];
+    expect(updateArg.titleAr).toBe("عنوان محدث");
+    expect(updateArg.status).toBeUndefined();
+    expect(updateArg.branchId).toBeUndefined();
+    expect(updateArg.createdBy).toBeUndefined();
   });
 });

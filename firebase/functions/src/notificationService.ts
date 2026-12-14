@@ -1,7 +1,9 @@
 import { db } from "./config/db";
 import { USER_ROLES } from "./roles";
 import { onCallGen2, HttpsError } from "./config/gen2";
-import * as admin from "firebase-admin";
+import { FieldValue, Query } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { logAuditSafe } from "./auditLogger";
 
 // Internal helper for pushing FCM notifications and saving to Firestore
 export const sendNotificationInternal = async (
@@ -79,7 +81,7 @@ export const sendNotificationInternal = async (
       }));
 
       try {
-        const response = await admin.messaging().sendEach(messages);
+        const response = await getMessaging().sendEach(messages);
 
         // Check for expired/unregistered tokens and prune them
         const invalidTokens: string[] = [];
@@ -98,12 +100,10 @@ export const sendNotificationInternal = async (
         if (invalidTokens.length > 0) {
           const userUpdate: Record<string, any> = {};
           if (invalidTokens.includes(userData?.fcmToken)) {
-            userUpdate.fcmToken = admin.firestore.FieldValue.delete();
+            userUpdate.fcmToken = FieldValue.delete();
           }
           if (Array.isArray(userData?.fcmTokens)) {
-            userUpdate.fcmTokens = admin.firestore.FieldValue.arrayRemove(
-              ...invalidTokens,
-            );
+            userUpdate.fcmTokens = FieldValue.arrayRemove(...invalidTokens);
           }
           await db.collection("users").doc(userId).update(userUpdate);
           console.log(
@@ -163,9 +163,18 @@ export const sendBroadcastNotification = onCallGen2(async (data, context) => {
     }
   }
 
-  let usersQuery: admin.firestore.Query = db
-    .collection("users")
-    .where("isActive", "==", true);
+  let usersQuery: Query = db.collection("users").where("isActive", "==", true);
+
+  if (context.auth.token.role === USER_ROLES.SUPERVISOR) {
+    const callerBranchId = context.auth.token.branchId;
+    if (!callerBranchId) {
+      throw new HttpsError(
+        "permission-denied",
+        "Supervisor branch scope is missing.",
+      );
+    }
+    usersQuery = usersQuery.where("branchId", "==", callerBranchId);
+  }
 
   if (targetAudience === "REPRESENTATIVES") {
     usersQuery = usersQuery.where("role", "==", USER_ROLES.REP);
@@ -190,6 +199,21 @@ export const sendBroadcastNotification = onCallGen2(async (data, context) => {
   });
 
   await Promise.allSettled(promises);
+
+  await logAuditSafe({
+    userId: context.auth.uid,
+    userRole: context.auth.token.role,
+    action: "BROADCAST_NOTIFICATION_SENT",
+    entityType: "NOTIFICATION",
+    entityId: targetAudience || "ALL",
+    details: {
+      recipientCount: usersSnap.size,
+      branchScope:
+        context.auth.token.role === USER_ROLES.SUPERVISOR
+          ? context.auth.token.branchId
+          : "ALL",
+    },
+  });
 
   return { success: true, count: usersSnap.size };
 });

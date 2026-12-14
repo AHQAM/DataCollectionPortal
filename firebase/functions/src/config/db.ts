@@ -1,4 +1,4 @@
-import * as admin from "firebase-admin";
+import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
 const isStaging =
@@ -9,8 +9,8 @@ export const DATABASE_ID =
   process.env.FIRESTORE_DATABASE_ID ||
   (isStaging ? "(default)" : "datacollectionportal");
 
-if (admin.apps.length === 0) {
-  admin.initializeApp();
+if (getApps().length === 0) {
+  initializeApp();
 }
 
 export const db =

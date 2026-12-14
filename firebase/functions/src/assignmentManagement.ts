@@ -1,32 +1,49 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
-import { onCallGen2, HttpsError, CallableContextCompat } from "./config/gen2";
+import { FieldValue } from "firebase-admin/firestore";
+import { onCallGen2, HttpsError } from "./config/gen2";
 import { sendNotificationInternal } from "./notificationService";
 import { USER_ROLES } from "./roles";
+import {
+  assertAdminOrSupervisor,
+  assertSupervisorBranchScope,
+} from "./config/access";
+import { BatchOp, commitChunkedBatch } from "./config/batch";
+import { logAuditSafe } from "./auditLogger";
 
-const checkAdminOrSupervisor = (context: CallableContextCompat) => {
-  if (!context.auth) {
-    throw new HttpsError("unauthenticated", "User must be authenticated.");
-  }
-  const role = context.auth.token.role;
-  if (role !== USER_ROLES.ADMIN && role !== USER_ROLES.SUPERVISOR) {
-    throw new HttpsError(
-      "permission-denied",
-      "Only admins or supervisors can perform this action.",
-    );
-  }
-};
+const MAX_REASSIGN_RECORDS = 2000;
 
 export const reassignRecords = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { recordIds, newUserId } = data || {};
 
-  if (!recordIds || !Array.isArray(recordIds) || !newUserId) {
+  if (
+    !recordIds ||
+    !Array.isArray(recordIds) ||
+    recordIds.length === 0 ||
+    !newUserId ||
+    typeof newUserId !== "string"
+  ) {
     throw new HttpsError(
       "invalid-argument",
       "recordIds array and newUserId are required.",
     );
+  }
+
+  if (recordIds.length > MAX_REASSIGN_RECORDS) {
+    throw new HttpsError(
+      "invalid-argument",
+      `Cannot reassign more than ${MAX_REASSIGN_RECORDS} records at once.`,
+    );
+  }
+
+  if (
+    recordIds.some(
+      (id) =>
+        typeof id !== "string" || id.trim().length === 0 || id.length > 128,
+    )
+  ) {
+    throw new HttpsError("invalid-argument", "Invalid record ID in recordIds.");
   }
 
   // Check if new user exists and is a representative
@@ -37,31 +54,48 @@ export const reassignRecords = onCallGen2(async (data, context) => {
     throw new HttpsError("not-found", "Target user not found.");
   }
 
-  if (userDoc.data()?.role !== USER_ROLES.REP) {
+  const targetUser = userDoc.data();
+  if (targetUser?.role !== USER_ROLES.REP) {
     throw new HttpsError(
       "invalid-argument",
       "Target user must be a representative.",
     );
   }
 
-  const batch = db.batch();
+  assertSupervisorBranchScope(context, targetUser?.branchId);
 
-  // Load records and verify they can be reassigned
+  const ops: BatchOp[] = [];
+
+  // Load records and verify they are within caller's scope before reassigning
   for (const recordId of recordIds) {
     const recordRef = db.collection("records").doc(recordId);
     const recordDoc = await recordRef.get();
 
     if (recordDoc.exists) {
-      batch.update(recordRef, {
-        assignedUserId: newUserId,
-        assignedRegionNo:
-          userDoc.data()?.regionNo || userDoc.data()?.username || "",
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      const recData = recordDoc.data();
+      assertSupervisorBranchScope(context, recData?.branchId);
+      ops.push({
+        type: "update",
+        ref: recordRef,
+        data: {
+          assignedUserId: newUserId,
+          assignedRegionNo: targetUser?.regionNo || targetUser?.username || "",
+          updatedAt: FieldValue.serverTimestamp(),
+        },
       });
     }
   }
 
-  await batch.commit();
+  await commitChunkedBatch(ops);
+
+  await logAuditSafe({
+    userId: context.auth!.uid,
+    userRole: context.auth!.token.role || "ADMIN",
+    action: "RECORDS_REASSIGNED",
+    entityType: "RECORD",
+    entityId: newUserId,
+    details: { count: ops.length },
+  });
 
   // Send notification to the new assigned user
   try {
@@ -85,5 +119,5 @@ export const reassignRecords = onCallGen2(async (data, context) => {
     );
   }
 
-  return { success: true, count: recordIds.length };
+  return { success: true, count: ops.length };
 });

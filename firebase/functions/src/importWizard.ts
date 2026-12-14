@@ -1,34 +1,26 @@
 import { db } from "./config/db";
-import * as admin from "firebase-admin";
-import { onCallGen2, HttpsError, CallableContextCompat } from "./config/gen2";
+import { FieldValue } from "firebase-admin/firestore";
+import { onCallGen2, HttpsError } from "./config/gen2";
 import { sendNotificationInternal } from "./notificationService";
 import { USER_ROLES } from "./roles";
+import {
+  assertAdminOrSupervisor,
+  assertRequestBranchScope,
+} from "./config/access";
+import { BatchOp, commitChunkedBatch } from "./config/batch";
 const MAX_IMPORT_ROWS = 2000;
 const MAX_IMPORT_FILENAME_LENGTH = 255;
 const MAX_IMPORT_PAYLOAD_BYTES = 10 * 1024 * 1024;
 
-const checkAdminOrSupervisor = (context: CallableContextCompat) => {
-  if (!context.auth) {
-    throw new HttpsError("unauthenticated", "User must be authenticated.");
-  }
-  const role = context.auth.token.role;
-  if (role !== USER_ROLES.ADMIN && role !== USER_ROLES.SUPERVISOR) {
-    throw new HttpsError(
-      "permission-denied",
-      "Only admins or supervisors can perform this action.",
-    );
-  }
-};
-
 export const importDataPreview = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
   // Optional: Just return a preview of first 5 rows and mapping hints
   // Can be implemented if Admin UI wants backend processing for CSV
   return { success: true, message: "Preview generated" };
 });
 
 export const commitImport = onCallGen2(async (data, context) => {
-  checkAdminOrSupervisor(context);
+  assertAdminOrSupervisor(context);
 
   const { requestId, importedRows, mapping, fileName, lang } = data || {};
 
@@ -83,6 +75,9 @@ export const commitImport = onCallGen2(async (data, context) => {
   if (!requestDoc.exists) {
     throw new HttpsError("not-found", "Request not found.");
   }
+  assertRequestBranchScope(context, requestDoc.data());
+  const isSupervisor = context.auth!.token.role === USER_ROLES.SUPERVISOR;
+  const supervisorBranchId = context.auth!.token.branchId as string | undefined;
 
   // Fetch all dependencies
   const usersSnap = await db.collection("users").get();
@@ -179,7 +174,9 @@ export const commitImport = onCallGen2(async (data, context) => {
         "",
     ).trim();
     const branchId =
-      matchedUser?.branchId || defaultBranch?.branchId || "BR-01";
+      isSupervisor && supervisorBranchId
+        ? supervisorBranchId
+        : matchedUser?.branchId || defaultBranch?.branchId || "BR-01";
 
     // 4. Resolve Rep
     const repNameCol = mapping["userName"] || "RepName";
@@ -346,7 +343,7 @@ export const commitImport = onCallGen2(async (data, context) => {
         batch.set(db.collection("assignments").doc(asg.assignmentId), asg);
       });
       batch.update(db.collection("requests").doc(requestId), {
-        totalRecords: admin.firestore.FieldValue.increment(createdCount),
+        totalRecords: FieldValue.increment(createdCount),
         updatedAt: new Date().toISOString(),
       });
     }
@@ -354,22 +351,25 @@ export const commitImport = onCallGen2(async (data, context) => {
   }
 
   // Also need to recalculate total records per assignment if we added to existing ones
-  // We can do this asynchronously using another function or loop over assignments here
-  const assignmentsBatch = db.batch();
+  const assignmentOps: BatchOp[] = [];
   touchedRegionNos.forEach((regNo) => {
     const addedCount = newRecords.filter(
       (r) => r.assignedRegionNo === regNo,
     ).length;
     if (addedCount > 0) {
       const asgId = `ASG-${regNo}-${requestId}`;
-      assignmentsBatch.update(db.collection("assignments").doc(asgId), {
-        totalRecords: admin.firestore.FieldValue.increment(addedCount),
-        pendingRecords: admin.firestore.FieldValue.increment(addedCount),
-        updatedAt: new Date().toISOString(),
+      assignmentOps.push({
+        type: "update",
+        ref: db.collection("assignments").doc(asgId),
+        data: {
+          totalRecords: FieldValue.increment(addedCount),
+          pendingRecords: FieldValue.increment(addedCount),
+          updatedAt: new Date().toISOString(),
+        },
       });
     }
   });
-  await assignmentsBatch.commit();
+  await commitChunkedBatch(assignmentOps);
 
   // Send Notifications
   const requestData = requestDoc.data();

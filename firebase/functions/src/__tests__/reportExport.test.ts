@@ -32,12 +32,6 @@ jest.mock("../config/db", () => ({
   },
 }));
 
-jest.mock("firebase-admin", () => ({
-  apps: [{}],
-  initializeApp: jest.fn(),
-  firestore: jest.fn(),
-}));
-
 jest.mock("../auditLogger", () => ({
   logAuditSafe: jest.fn().mockResolvedValue(undefined),
 }));
@@ -90,5 +84,33 @@ describe("Report Export Cloud Functions (Gen 2)", () => {
     expect(res.success).toBe(true);
     expect(res.csvString).toContain("Record ID");
     expect(res.csvString).toContain("rec-1");
+  });
+
+  it("sanitizes spreadsheet formula injection including leading whitespace and tab/CR prefixes", async () => {
+    mockGet.mockResolvedValueOnce({
+      docs: [
+        {
+          data: () => ({
+            recordId: "rec-inj",
+            recordStatus: "Completed",
+            targetId: "t-inj",
+            targetName: "  =CMD|' /C calc'!A0",
+            regionNo: "\t+SUM(A1:A2)",
+            branchName: "Branch A",
+            userNo: "U1",
+            userName: "Rep",
+          }),
+        },
+      ],
+    });
+    mockGet.mockResolvedValueOnce({ docs: [] });
+
+    const res = await wrappedExportReport(
+      { requestId: "req-1" },
+      { auth: { uid: "admin1", token: { role: "ADMIN" } } },
+    );
+
+    expect(res.csvString).toContain(`"'  =CMD|' /C calc'!A0"`);
+    expect(res.csvString).toContain(`"'\t+SUM(A1:A2)"`);
   });
 });
