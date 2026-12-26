@@ -3,6 +3,8 @@ import {
   User,
   Branch,
   Region,
+  Department,
+  CustomRole,
   RequestItem,
   RequestField,
   Assignment,
@@ -23,6 +25,12 @@ interface DataStore {
 
   regions: Region[];
   setRegions: (regions: Region[]) => void;
+
+  departments: Department[];
+  setDepartments: (departments: Department[]) => void;
+
+  roles: CustomRole[];
+  setRoles: (roles: CustomRole[]) => void;
 
   requests: RequestItem[];
   setRequests: (requests: RequestItem[]) => void;
@@ -66,6 +74,12 @@ export const useDataStore = create<DataStore>((set) => ({
 
   regions: [],
   setRegions: (regions) => set({ regions }),
+
+  departments: [],
+  setDepartments: (departments) => set({ departments }),
+
+  roles: [],
+  setRoles: (roles) => set({ roles }),
 
   requests: [],
   setRequests: (requests) => set({ requests }),

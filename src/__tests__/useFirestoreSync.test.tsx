@@ -74,8 +74,8 @@ describe("useFirestoreSync Hook", () => {
 
     const { unmount } = renderHook(() => useFirestoreSync());
 
-    // Should have called onSnapshot for all collections
-    expect(onSnapshot).toHaveBeenCalledTimes(11);
+    // Should have called onSnapshot for all collections (including departments and roles)
+    expect(onSnapshot).toHaveBeenCalledTimes(13);
     expect(usersCallback).toBeDefined();
 
     // Trigger the users callback with a mock snapshot
@@ -92,7 +92,7 @@ describe("useFirestoreSync Hook", () => {
 
     // Unmount should call unsub
     unmount();
-    expect(unsubMock).toHaveBeenCalledTimes(11);
+    expect(unsubMock).toHaveBeenCalledTimes(13);
   });
 
   it("sets up queries for SUPERVISOR and processes record responses", () => {

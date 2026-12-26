@@ -8,11 +8,13 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   query,
   setDoc,
+  updateDoc,
   where,
 } from "firebase/firestore";
 
@@ -206,5 +208,126 @@ describe("Firestore access rules", () => {
         status: "Draft",
       }),
     );
+  });
+
+  describe("departments and roles collections", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "departments/SALES"), {
+          departmentId: "SALES",
+          code: "SALES",
+          nameAr: "المبيعات",
+          nameEn: "Sales",
+          descriptionAr: "",
+          descriptionEn: "",
+          parentDepartmentId: null,
+          headUserId: null,
+          sortOrder: 1,
+          isActive: true,
+        });
+        await setDoc(doc(firestore, "roles/BRANCH_ANALYST"), {
+          roleId: "BRANCH_ANALYST",
+          code: "BRANCH_ANALYST",
+          nameAr: "محلل فرع",
+          nameEn: "Branch Analyst",
+          descriptionAr: "",
+          descriptionEn: "",
+          scope: "BRANCH",
+          permissions: { canViewReports: true },
+          isSystem: false,
+          isActive: true,
+        });
+      });
+    });
+
+    it("allows authenticated users (REP, SUPERVISOR, ADMIN) to read departments and roles", async () => {
+      const contexts = [
+        testEnv.authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+          allowedRegionNos: ["101"],
+        }),
+        testEnv.authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        }),
+        testEnv.authenticatedContext("admin-1", { role: "ADMIN" }),
+      ];
+
+      for (const ctx of contexts) {
+        const db = ctx.firestore();
+        await assertSucceeds(getDoc(doc(db, "departments/SALES")));
+        const deptSnap = await assertSucceeds(
+          getDocs(collection(db, "departments")),
+        );
+        expect(deptSnap.docs.map((d) => d.id)).toEqual(["SALES"]);
+
+        await assertSucceeds(getDoc(doc(db, "roles/BRANCH_ANALYST")));
+        const roleSnap = await assertSucceeds(getDocs(collection(db, "roles")));
+        expect(roleSnap.docs.map((d) => d.id)).toEqual(["BRANCH_ANALYST"]);
+      }
+    });
+
+    it("denies unauthenticated users from reading departments or roles", async () => {
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertFails(getDoc(doc(unauthDb, "departments/SALES")));
+      await assertFails(getDocs(collection(unauthDb, "departments")));
+      await assertFails(getDoc(doc(unauthDb, "roles/BRANCH_ANALYST")));
+      await assertFails(getDocs(collection(unauthDb, "roles")));
+    });
+
+    it("denies direct client writes (create, update, delete) to departments and roles even by ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const supervisorDb = testEnv
+        .authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const repDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+          allowedRegionNos: ["101"],
+        })
+        .firestore();
+
+      for (const db of [adminDb, supervisorDb, repDb]) {
+        // Departments: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "departments/FINANCE"), {
+            departmentId: "FINANCE",
+            code: "FINANCE",
+            nameAr: "المالية",
+            nameEn: "Finance",
+            isActive: true,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "departments/SALES"), { nameEn: "Tampered" }),
+        );
+        await assertFails(deleteDoc(doc(db, "departments/SALES")));
+
+        // Roles: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "roles/SUPER_ADMIN"), {
+            roleId: "SUPER_ADMIN",
+            code: "SUPER_ADMIN",
+            nameAr: "مدير خارق",
+            nameEn: "Super Admin",
+            scope: "ALL",
+            isActive: true,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "roles/BRANCH_ANALYST"), { scope: "ALL" }),
+        );
+        await assertFails(deleteDoc(doc(db, "roles/BRANCH_ANALYST")));
+      }
+    });
   });
 });

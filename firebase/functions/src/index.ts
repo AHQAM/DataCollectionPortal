@@ -83,3 +83,14 @@ export { wipeDemoData } from "./systemMaintenance";
 
 // Monitoring
 export { getSystemHealth } from "./monitoring";
+
+// Organization, Configurable Roles & Employee Hierarchy
+export {
+  createDepartment,
+  updateDepartment,
+  deleteDepartment,
+  createRole,
+  updateRole,
+  deleteRole,
+  updateUserOrgAssignment,
+} from "./orgManagement";

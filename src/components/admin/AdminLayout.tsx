@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Settings,
   Building2,
+  Network,
   Menu,
   X,
   Sliders,
@@ -38,6 +39,10 @@ const AdminImportWizard = lazyWithRetry(
 const AdminBranches = lazyWithRetry(
   () => import("./AdminBranches"),
   "AdminBranches",
+);
+const AdminOrganization = lazyWithRetry(
+  () => import("./AdminOrganization"),
+  "AdminOrganization",
 );
 const AdminSupervisorMatrix = lazyWithRetry(
   () => import("./AdminSupervisorMatrix"),
@@ -91,6 +96,12 @@ export const AdminLayout: React.FC = () => {
       label: t("nav.dashboard", { lng: lang }),
       icon: LayoutDashboard,
       allowedRoles: ["ADMIN", "SUPERVISOR"],
+    },
+    {
+      id: "organization",
+      label: t("nav.organization", { lng: lang }),
+      icon: Network,
+      allowedRoles: ["ADMIN"],
     },
     {
       id: "branches",
@@ -209,6 +220,8 @@ export const AdminLayout: React.FC = () => {
             }}
           />
         );
+      case "organization":
+        return <AdminOrganization />;
       case "branches":
         return <AdminBranches />;
       case "supervisor_matrix":

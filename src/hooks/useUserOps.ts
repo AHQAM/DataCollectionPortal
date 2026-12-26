@@ -61,6 +61,11 @@ export const useUserOps = () => {
             userNameEn: user.userNameEn || "",
             mobileNo: user.mobileNo || user.mobile || "",
             allowedRegionNos: user.allowedRegionNos || [user.regionNo],
+            departmentId: user.departmentId || null,
+            managerId: user.managerId || null,
+            jobTitleAr: user.jobTitleAr || null,
+            jobTitleEn: user.jobTitleEn || null,
+            customRoleIds: user.customRoleIds || [],
           });
 
           if (res.success) {
@@ -87,6 +92,11 @@ export const useUserOps = () => {
           userNameEn: user.userNameEn || "",
           branchId: user.branchId || defaultBranch?.branchId || "",
           role: "REP",
+          departmentId: user.departmentId || null,
+          managerId: user.managerId || null,
+          jobTitleAr: user.jobTitleAr || null,
+          jobTitleEn: user.jobTitleEn || null,
+          customRoleIds: user.customRoleIds || [],
           mobileNo: user.mobileNo || user.mobile || "",
           isActive: true,
           mustChangePassword: true,

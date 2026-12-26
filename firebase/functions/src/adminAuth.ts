@@ -6,6 +6,10 @@ import { randomBytes } from "crypto";
 import { logAuditSafe } from "./auditLogger";
 import { hashPassword } from "./auth";
 import { USER_ROLES } from "./roles";
+import {
+  buildCompactOrgClaims,
+  sanitizeCustomRoleIds,
+} from "./config/orgClaims";
 
 /**
  * Cloud Function: createAdminSupervisorUser
@@ -39,6 +43,11 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
     userNameEn,
     mobileNo,
     allowedRegionNos,
+    departmentId,
+    managerId,
+    jobTitleAr,
+    jobTitleEn,
+    customRoleIds,
   } = data;
 
   // 3. Validate Inputs
@@ -67,6 +76,21 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
 
     const userId = userRecord.uid;
 
+    const cleanDeptId =
+      typeof departmentId === "string" && departmentId.trim()
+        ? departmentId.trim()
+        : null;
+    const cleanMgrId =
+      typeof managerId === "string" && managerId.trim()
+        ? managerId.trim()
+        : null;
+    const cleanCustomRoleIds = sanitizeCustomRoleIds(customRoleIds);
+    const orgClaims = await buildCompactOrgClaims({
+      role,
+      departmentId: cleanDeptId,
+      customRoleIds: cleanCustomRoleIds,
+    });
+
     // 5. Set Custom Claims
     const customClaims = {
       role: role,
@@ -74,6 +98,7 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
       allowedRegionNos: allowedRegionNos || [email],
       sessionVersion: 1,
       mustChangePassword: true, // Force password change on first login
+      ...orgClaims,
     };
 
     await getAuth().setCustomUserClaims(userId, customClaims);
@@ -88,6 +113,17 @@ export const createAdminSupervisorUser = onCallGen2(async (data, context) => {
       username: email,
       role: role,
       branchId: branchId || null,
+      departmentId: cleanDeptId,
+      managerId: cleanMgrId,
+      jobTitleAr:
+        typeof jobTitleAr === "string" && jobTitleAr.trim()
+          ? jobTitleAr.trim().slice(0, 120)
+          : null,
+      jobTitleEn:
+        typeof jobTitleEn === "string" && jobTitleEn.trim()
+          ? jobTitleEn.trim().slice(0, 120)
+          : null,
+      customRoleIds: cleanCustomRoleIds,
       allowedRegionNos: allowedRegionNos || [email],
       userNameAr: userNameAr,
       userNameEn: userNameEn || "",

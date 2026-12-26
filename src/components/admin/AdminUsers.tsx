@@ -14,6 +14,8 @@ export const AdminUsers: React.FC = () => {
     users,
     branches,
     regions,
+    departments,
+    roles,
     resetUserPassword,
     unlockUser,
     releaseUserDevice,
@@ -39,6 +41,10 @@ export const AdminUsers: React.FC = () => {
   const [newRepNameEn, setNewRepNameEn] = useState("");
   const [newBranchId, setNewBranchId] = useState(branches[0]?.branchId || "");
   const [newAllowedRegions, setNewAllowedRegions] = useState<string[]>([]);
+  const [newDepartmentId, setNewDepartmentId] = useState("");
+  const [newManagerId, setNewManagerId] = useState("");
+  const [newJobTitleAr, setNewJobTitleAr] = useState("");
+  const [newCustomRoleIds, setNewCustomRoleIds] = useState<string[]>([]);
   const [newPermissions, setNewPermissions] = useState({
     canManageUsers: false,
     canManageRequests: false,
@@ -97,6 +103,10 @@ export const AdminUsers: React.FC = () => {
         userNameAr: newRepNameAr.trim(),
         userNameEn: newRepNameEn.trim() || undefined,
         branchId: newBranchId,
+        departmentId: newDepartmentId || null,
+        managerId: newManagerId || null,
+        jobTitleAr: newJobTitleAr.trim() || null,
+        customRoleIds: newCustomRoleIds,
         allowedRegionNos:
           newAllowedRegions.length > 0
             ? newAllowedRegions
@@ -111,6 +121,10 @@ export const AdminUsers: React.FC = () => {
       setNewRepNameAr("");
       setNewRepNameEn("");
       setNewAllowedRegions([]);
+      setNewDepartmentId("");
+      setNewManagerId("");
+      setNewJobTitleAr("");
+      setNewCustomRoleIds([]);
       setNewRole("REP");
     } catch (err: any) {
       console.error(err);
@@ -234,6 +248,17 @@ export const AdminUsers: React.FC = () => {
         lang={currentLang}
         branches={branches.filter((b) => b.isActive !== false)}
         regions={regions.filter((r) => r.isActive !== false)}
+        departments={departments}
+        roles={roles}
+        existingUsers={users}
+        newDepartmentId={newDepartmentId}
+        setNewDepartmentId={setNewDepartmentId}
+        newManagerId={newManagerId}
+        setNewManagerId={setNewManagerId}
+        newJobTitleAr={newJobTitleAr}
+        setNewJobTitleAr={setNewJobTitleAr}
+        newCustomRoleIds={newCustomRoleIds}
+        setNewCustomRoleIds={setNewCustomRoleIds}
         newRole={newRole}
         setNewRole={setNewRole}
         newRegionNo={newRegionNo}

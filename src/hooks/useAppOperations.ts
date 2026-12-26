@@ -4,6 +4,7 @@ import { useRequestOps } from "./useRequestOps";
 import { useRecordOps } from "./useRecordOps";
 import { useBranchOps } from "./useBranchOps";
 import { useSystemOps } from "./useSystemOps";
+import { useOrgOps } from "./useOrgOps";
 
 export { logAudit };
 
@@ -13,6 +14,7 @@ export const useAppOperations = () => {
   const recordOps = useRecordOps();
   const branchOps = useBranchOps();
   const systemOps = useSystemOps();
+  const orgOps = useOrgOps();
 
   return {
     ...userOps,
@@ -20,5 +22,6 @@ export const useAppOperations = () => {
     ...recordOps,
     ...branchOps,
     ...systemOps,
+    ...orgOps,
   };
 };

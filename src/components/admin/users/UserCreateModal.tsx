@@ -1,7 +1,14 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { UserRole, Branch, Region } from "../../../types";
+import {
+  UserRole,
+  Branch,
+  Region,
+  Department,
+  CustomRole,
+  User,
+} from "../../../types";
 
 interface UserCreateModalProps {
   isOpen: boolean;
@@ -9,6 +16,17 @@ interface UserCreateModalProps {
   lang?: "ar" | "en";
   branches: Branch[];
   regions: Region[];
+  departments?: Department[];
+  roles?: CustomRole[];
+  existingUsers?: User[];
+  newDepartmentId?: string;
+  setNewDepartmentId?: (val: string) => void;
+  newManagerId?: string;
+  setNewManagerId?: (val: string) => void;
+  newJobTitleAr?: string;
+  setNewJobTitleAr?: (val: string) => void;
+  newCustomRoleIds?: string[];
+  setNewCustomRoleIds?: (val: string[]) => void;
 
   newRole: UserRole;
   setNewRole: (val: UserRole) => void;
@@ -41,6 +59,17 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
   lang,
   branches,
   regions,
+  departments = [],
+  roles = [],
+  existingUsers = [],
+  newDepartmentId = "",
+  setNewDepartmentId,
+  newManagerId = "",
+  setNewManagerId,
+  newJobTitleAr = "",
+  setNewJobTitleAr,
+  newCustomRoleIds = [],
+  setNewCustomRoleIds,
   newRole,
   setNewRole,
   newRegionNo,
@@ -306,6 +335,120 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
                   {t("users.permViewAllBranches", { lng: currentLang })}
                 </label>
               </div>
+            </div>
+          )}
+
+          {setNewDepartmentId && setNewManagerId && (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="font-extrabold text-slate-700 text-[11px]">
+                {currentLang === "ar"
+                  ? "الهيكل التنظيمي والأدوار المخصصة (اختياري)"
+                  : "Organization, Hierarchy & Custom Roles (Optional)"}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    {currentLang === "ar" ? "القسم" : "Department"}
+                  </label>
+                  <select
+                    value={newDepartmentId}
+                    onChange={(e) => setNewDepartmentId(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+                  >
+                    <option value="">
+                      {currentLang === "ar" ? "— بدون قسم —" : "— None —"}
+                    </option>
+                    {departments
+                      .filter((d) => d.isActive !== false)
+                      .map((d) => (
+                        <option key={d.departmentId} value={d.departmentId}>
+                          {currentLang === "ar"
+                            ? d.nameAr
+                            : d.nameEn || d.nameAr}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    {currentLang === "ar" ? "المدير المباشر" : "Direct Manager"}
+                  </label>
+                  <select
+                    value={newManagerId}
+                    onChange={(e) => setNewManagerId(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+                  >
+                    <option value="">
+                      {currentLang === "ar" ? "— بدون مدير —" : "— None —"}
+                    </option>
+                    {existingUsers
+                      .filter((u) => u.isActive !== false)
+                      .map((u) => (
+                        <option key={u.userId} value={u.userId}>
+                          {currentLang === "ar"
+                            ? u.userNameAr || u.username
+                            : u.userNameEn || u.userNameAr || u.username}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              {setNewJobTitleAr && (
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">
+                    {currentLang === "ar" ? "المسمى الوظيفي" : "Job Title"}
+                  </label>
+                  <input
+                    type="text"
+                    value={newJobTitleAr}
+                    onChange={(e) => setNewJobTitleAr(e.target.value)}
+                    placeholder={
+                      currentLang === "ar"
+                        ? "مثال: ميرشندايزر / أخصائي موارد بشرية"
+                        : "e.g. Merchandiser / HR Specialist"
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+                  />
+                </div>
+              )}
+              {setNewCustomRoleIds && roles.length > 0 && (
+                <div>
+                  <div className="font-bold text-slate-600 mb-1">
+                    {currentLang === "ar" ? "الأدوار المخصصة" : "Custom Roles"}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {roles
+                      .filter((r) => r.isActive !== false)
+                      .map((r) => {
+                        const checked = newCustomRoleIds.includes(r.roleId);
+                        return (
+                          <button
+                            key={r.roleId}
+                            type="button"
+                            onClick={() =>
+                              setNewCustomRoleIds(
+                                checked
+                                  ? newCustomRoleIds.filter(
+                                      (id) => id !== r.roleId,
+                                    )
+                                  : [...newCustomRoleIds, r.roleId],
+                              )
+                            }
+                            className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              checked
+                                ? "bg-purple-700 text-white border-purple-700"
+                                : "bg-white text-slate-700 border-slate-300"
+                            }`}
+                          >
+                            {currentLang === "ar"
+                              ? r.nameAr
+                              : r.nameEn || r.nameAr}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

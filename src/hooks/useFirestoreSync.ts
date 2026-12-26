@@ -7,6 +7,8 @@ import {
   User,
   Branch,
   Region,
+  Department,
+  CustomRole,
   RequestItem,
   RequestField,
   Assignment,
@@ -28,6 +30,8 @@ export const useFirestoreSync = () => {
   const setRecordResponses = useDataStore((state) => state.setRecordResponses);
   const setBranches = useDataStore((state) => state.setBranches);
   const setRegions = useDataStore((state) => state.setRegions);
+  const setDepartments = useDataStore((state) => state.setDepartments);
+  const setRoles = useDataStore((state) => state.setRoles);
   const setDeviceBindings = useDataStore((state) => state.setDeviceBindings);
   const setPasswordResetRequests = useDataStore(
     (state) => state.setPasswordResetRequests,
@@ -45,6 +49,8 @@ export const useFirestoreSync = () => {
       setNotifications([]);
       setDeviceBindings([]);
       setPasswordResetRequests([]);
+      setDepartments([]);
+      setRoles([]);
       return;
     }
 
@@ -266,6 +272,26 @@ export const useFirestoreSync = () => {
       (error) => console.error("Error listening to regions:", error),
     );
 
+    const unsubDepartments = onSnapshot(
+      collection(db, "departments"),
+      (snapshot) => {
+        const data: Department[] = [];
+        snapshot.forEach((docSnap) => data.push(docSnap.data() as Department));
+        setDepartments(data);
+      },
+      (error) => console.error("Error listening to departments:", error),
+    );
+
+    const unsubRoles = onSnapshot(
+      collection(db, "roles"),
+      (snapshot) => {
+        const data: CustomRole[] = [];
+        snapshot.forEach((docSnap) => data.push(docSnap.data() as CustomRole));
+        setRoles(data);
+      },
+      (error) => console.error("Error listening to roles:", error),
+    );
+
     const unsubDeviceBindings = isAdmin
       ? onSnapshot(
           collection(db, "deviceBindings"),
@@ -305,6 +331,8 @@ export const useFirestoreSync = () => {
       unsubNotifications();
       unsubBranches();
       unsubRegions();
+      unsubDepartments();
+      unsubRoles();
       unsubDeviceBindings();
       unsubPasswordResets();
     };
@@ -312,6 +340,7 @@ export const useFirestoreSync = () => {
     currentUser,
     setAssignments,
     setBranches,
+    setDepartments,
     setDeviceBindings,
     setFields,
     setNotifications,
@@ -320,6 +349,7 @@ export const useFirestoreSync = () => {
     setRecords,
     setRegions,
     setRequests,
+    setRoles,
     setUsers,
   ]);
 };

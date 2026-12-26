@@ -9,6 +9,11 @@ import { hashPassword, verifyPassword } from "./auth";
 import { USER_ROLES } from "./roles";
 import { validatePassword } from "./config/passwordPolicy";
 import { BatchOp, commitChunkedBatch } from "./config/batch";
+import {
+  buildCompactOrgClaims,
+  sanitizeCustomRoleIds,
+  wouldCreateHierarchyCycle,
+} from "./config/orgClaims";
 
 /**
  * Cloud Function: createUser
@@ -35,6 +40,11 @@ export const createUser = onCallGen2(async (data, context) => {
     mobile,
     branchId,
     role,
+    departmentId,
+    managerId,
+    jobTitleAr,
+    jobTitleEn,
+    customRoleIds,
   } = data;
 
   // Validation
@@ -83,6 +93,23 @@ export const createUser = onCallGen2(async (data, context) => {
       mobile: mobile?.trim() || null,
       branchId,
       role,
+      departmentId:
+        typeof departmentId === "string" && departmentId.trim()
+          ? departmentId.trim()
+          : null,
+      managerId:
+        typeof managerId === "string" && managerId.trim()
+          ? managerId.trim()
+          : null,
+      jobTitleAr:
+        typeof jobTitleAr === "string" && jobTitleAr.trim()
+          ? jobTitleAr.trim().slice(0, 120)
+          : null,
+      jobTitleEn:
+        typeof jobTitleEn === "string" && jobTitleEn.trim()
+          ? jobTitleEn.trim().slice(0, 120)
+          : null,
+      customRoleIds: sanitizeCustomRoleIds(customRoleIds),
       passwordHash,
       mustChangePassword: true,
       isActive: true,
@@ -176,6 +203,11 @@ export const updateUser = onCallGen2(async (data, context) => {
     "role",
     "isActive",
     "maxAllowedDevices",
+    "departmentId",
+    "managerId",
+    "jobTitleAr",
+    "jobTitleEn",
+    "customRoleIds",
   ];
 
   try {
@@ -203,17 +235,52 @@ export const updateUser = onCallGen2(async (data, context) => {
       );
     }
 
+    if ("customRoleIds" in safeUpdates) {
+      safeUpdates.customRoleIds = sanitizeCustomRoleIds(
+        safeUpdates.customRoleIds,
+      );
+    }
+    if ("managerId" in safeUpdates) {
+      const cleanMgr =
+        typeof safeUpdates.managerId === "string" &&
+        safeUpdates.managerId.trim()
+          ? safeUpdates.managerId.trim()
+          : null;
+      if (cleanMgr) {
+        const isCycle = await wouldCreateHierarchyCycle(
+          "users",
+          "managerId",
+          targetUserId,
+          cleanMgr,
+        );
+        if (isCycle) {
+          throw new HttpsError(
+            "failed-precondition",
+            "لا يمكن إنشاء حلقة دائرية في التسلسل الإداري. | Circular reporting hierarchy detected.",
+          );
+        }
+      }
+      safeUpdates.managerId = cleanMgr;
+    }
+
     safeUpdates.updatedAt = FieldValue.serverTimestamp();
     await userRef.update(safeUpdates);
 
-    // Update custom claims if role or regions changed
+    // Update custom claims if role, regions, branch, department, or custom roles changed
     if (
       safeUpdates.role ||
       safeUpdates.allowedRegionNos ||
-      safeUpdates.branchId
+      safeUpdates.branchId ||
+      "departmentId" in safeUpdates ||
+      "customRoleIds" in safeUpdates
     ) {
       const updatedDoc = await userRef.get();
       const updatedData = updatedDoc.data()!;
+      const orgClaims = await buildCompactOrgClaims({
+        role: updatedData.role,
+        departmentId: updatedData.departmentId,
+        customRoleIds: updatedData.customRoleIds,
+      });
       try {
         await getAuth().setCustomUserClaims(targetUserId, {
           role: updatedData.role,
@@ -223,6 +290,7 @@ export const updateUser = onCallGen2(async (data, context) => {
           ],
           sessionVersion: updatedData.sessionVersion || 1,
           mustChangePassword: updatedData.mustChangePassword || false,
+          ...orgClaims,
         });
       } catch (e) {
         console.warn("Could not update claims:", e);

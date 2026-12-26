@@ -13,6 +13,8 @@ rules_version = '2';
 //   - users/{userId}: user profile (role, branchId, isActive, fcmToken?, fcmTokenUpdatedAt?, preferredLanguage?)
 //   - branches/{branchId}: branchId, branchNameAr, branchNameEn, isActive, createdAt, updatedAt
 //   - regions/{regionId}: regionId, regionNo, regionNameAr, regionNameEn, branchId, isActive, createdAt, updatedAt
+//   - departments/{departmentId}: departmentId, code, nameAr, nameEn, descriptionAr, descriptionEn, parentDepartmentId?, headUserId?, sortOrder, isActive, createdAt, updatedAt (server-managed writes)
+//   - roles/{roleId}: roleId, code, nameAr, nameEn, descriptionAr, descriptionEn, scope, permissions, isSystem, isActive, createdAt, updatedAt (server-managed writes)
 //   - requests/{requestId}: requestId, status, branchId, targetBranches, targetRegions (server-managed writes)
 //   - request_fields/{fieldId} & requests/{requestId}/fields/{fieldId}: form field definitions (server-managed writes)
 //   - requestTemplates/{templateId}: admin templates (server-managed writes)
@@ -248,6 +250,28 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create, update: if isAdmin() && isValidRegion();
       allow delete: if isAdmin();
+    }
+
+    // ============================================================
+    // DEPARTMENTS COLLECTION
+    // ============================================================
+    match /departments/{departmentId} {
+      // Any authenticated user can read departments (organizational metadata)
+      allow read: if isAuthenticated();
+
+      // Only trusted Cloud Functions (orgManagement.ts) may mutate departments
+      allow write: if false;
+    }
+
+    // ============================================================
+    // ROLES COLLECTION
+    // ============================================================
+    match /roles/{roleId} {
+      // Any authenticated user can read roles to resolve labels and permissions in UI
+      allow read: if isAuthenticated();
+
+      // Only trusted Cloud Functions (orgManagement.ts) may mutate roles
+      allow write: if false;
     }
 
     // ============================================================

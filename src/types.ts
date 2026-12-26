@@ -1,5 +1,51 @@
 export type UserRole = "ADMIN" | "SUPERVISOR" | "REP";
 
+export type RoleScope = "OWN" | "TEAM" | "DEPARTMENT" | "BRANCH" | "ALL";
+
+export interface RolePermissions {
+  canSubmitProcedures: boolean;
+  canApproveRequests: boolean;
+  canManageProcedures: boolean;
+  canManageDepartments: boolean;
+  canManageRoles: boolean;
+  canManageUsers: boolean;
+  canManageFieldCampaigns: boolean;
+  canViewBi: boolean;
+  canExportReports: boolean;
+  canViewAllDepartments: boolean;
+  canViewAllBranches: boolean;
+}
+
+export interface Department {
+  departmentId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  parentDepartmentId?: string | null;
+  headUserId?: string | null;
+  sortOrder?: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CustomRole {
+  roleId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  scope: RoleScope;
+  permissions: RolePermissions;
+  isSystem?: boolean;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface UserPermissions {
   canManageUsers: boolean;
   canManageRequests: boolean;
@@ -137,6 +183,11 @@ export interface User {
   branchId: string;
   branchNameAr?: string;
   branchNameEn?: string;
+  departmentId?: string | null;
+  managerId?: string | null;
+  jobTitleAr?: string | null;
+  jobTitleEn?: string | null;
+  customRoleIds?: string[];
   role: UserRole;
   permissions?: UserPermissions;
   mustChangePassword: boolean;

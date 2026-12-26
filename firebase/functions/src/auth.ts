@@ -8,6 +8,10 @@ import {
   assertLoginAllowed,
   clearLoginRateLimit,
 } from "./config/loginRateLimit";
+import {
+  buildCompactOrgClaims,
+  sanitizeCustomRoleIds,
+} from "./config/orgClaims";
 
 const BCRYPT_SALT_ROUNDS = 12;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -440,6 +444,11 @@ export const authenticateWithRegionPassword = onCallGen2(
         typeof userData.sessionVersion === "number"
           ? userData.sessionVersion
           : 0;
+      const orgClaims = await buildCompactOrgClaims({
+        role: userData.role,
+        departmentId: userData.departmentId,
+        customRoleIds: userData.customRoleIds,
+      });
       const customClaims = {
         role: userData.role,
         branchId: userData.branchId || null,
@@ -449,6 +458,7 @@ export const authenticateWithRegionPassword = onCallGen2(
         mustChangePassword: userData.mustChangePassword || false,
         userNameAr: userData.userNameAr || null,
         userNameEn: userData.userNameEn || null,
+        ...orgClaims,
       };
 
       // 9. Ensure Firebase Auth user exists with correct claims
@@ -499,6 +509,11 @@ export const authenticateWithRegionPassword = onCallGen2(
         allowedRegionNos: userData.allowedRegionNos || [userData.regionNo],
         branchId: userData.branchId,
         regionNo: userData.regionNo,
+        departmentId: userData.departmentId || null,
+        managerId: userData.managerId || null,
+        jobTitleAr: userData.jobTitleAr || null,
+        jobTitleEn: userData.jobTitleEn || null,
+        customRoleIds: sanitizeCustomRoleIds(userData.customRoleIds),
         sessionVersion: userData.sessionVersion || 0,
       };
     } catch (error: any) {
