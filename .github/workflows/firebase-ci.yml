@@ -37,7 +37,7 @@ jobs:
         run: cd firebase/functions && npm ci
 
       - name: Install Firebase CLI
-        run: npm install --global firebase-tools@latest
+        run: npm install --global firebase-tools@15
 
       - name: Dependency Security Audit
         run: cd firebase/functions && npm audit --omit=dev --audit-level=high
