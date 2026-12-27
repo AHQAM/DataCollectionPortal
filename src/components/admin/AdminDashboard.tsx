@@ -3,6 +3,7 @@ import { useUIStore } from "../../stores/uiStore";
 import { useDataStore } from "../../stores/dataStore";
 import { useApp } from "../../context/AppContext";
 import { DashboardBanner } from "./dashboard/DashboardBanner";
+import { PortalActionCenter } from "./dashboard/PortalActionCenter";
 import { KpiCardsGrid } from "./dashboard/KpiCardsGrid";
 import { BranchProgress } from "./dashboard/BranchProgress";
 import { CurrentCampaignsList } from "./dashboard/CurrentCampaignsList";
@@ -21,34 +22,47 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
     users,
     branches,
     roles,
+    procedures,
     workflowInstances,
     announcements,
     announcementAcks,
+    biAlertRules,
     auditLogs,
   } = useDataStore();
   const { currentUser } = useApp();
   const isAdmin = currentUser ? currentUser.role === "ADMIN" : true;
   const isSupervisor = currentUser?.role === "SUPERVISOR";
   const effectivePerms = resolveEffectivePermissions(currentUser, roles);
-  const pendingApprovalCount = currentUser
+  const pendingApprovalsList = currentUser
     ? workflowInstances.filter(
         (inst) =>
           inst.status === "PendingApproval" &&
           inst.currentApproverIds.includes(currentUser.userId),
-      ).length
-    : 0;
-  const pendingAnnouncementCount = currentUser
-    ? (announcements || []).filter(
+      )
+    : [];
+  const pendingApprovalCount = pendingApprovalsList.length;
+
+  const publishedAnnouncements = (announcements || []).filter(
+    (ann) => ann.status === "Published",
+  );
+  const urgentAnnouncementsList = currentUser
+    ? publishedAnnouncements.filter(
         (ann) =>
-          ann.status === "Published" &&
           ann.requireAcknowledgement &&
           !(announcementAcks || []).some(
             (a) =>
               a.announcementId === ann.announcementId &&
               a.userId === currentUser.userId,
           ),
-      ).length
-    : 0;
+      )
+    : [];
+  const pendingAnnouncementCount = urgentAnnouncementsList.length;
+  const publishedProceduresCount = (procedures || []).filter(
+    (p) => p.status === "Published",
+  ).length;
+  const activeBiAlertsCount = (biAlertRules || []).filter(
+    (r) => r.isActive,
+  ).length;
 
   const requests = allRequests.filter(
     (r) =>
@@ -103,6 +117,16 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
         pendingApprovalCount={pendingApprovalCount}
         pendingAnnouncementCount={pendingAnnouncementCount}
         canManageOrg={effectivePerms.canManageOrg}
+      />
+
+      <PortalActionCenter
+        lang={lang}
+        pendingApprovals={pendingApprovalsList}
+        urgentAnnouncements={urgentAnnouncementsList}
+        publishedProceduresCount={publishedProceduresCount}
+        publishedAnnouncementsCount={publishedAnnouncements.length}
+        activeBiAlertsCount={activeBiAlertsCount}
+        onNavigate={onNavigate}
       />
 
       <KpiCardsGrid

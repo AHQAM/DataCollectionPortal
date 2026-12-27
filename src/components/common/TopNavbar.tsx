@@ -14,6 +14,7 @@ import {
   Radio,
   User,
   CheckCheck,
+  Layers,
 } from "lucide-react";
 
 export const TopNavbar: React.FC = () => {
@@ -89,16 +90,21 @@ export const TopNavbar: React.FC = () => {
     currentUser?.role === "ADMIN" || currentUser?.role === "SUPERVISOR";
 
   return (
-    <header className="sticky top-0 z-40 bg-[#2d0a3d] text-white shadow-md border-b border-purple-900/50">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+    <header className="sticky top-0 z-40 bg-gradient-to-r from-[#240633] via-[#2d0a3d] to-[#3b0d54] text-white shadow-md border-b border-purple-900/60">
+      <div className="w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
         {/* Brand & Identity */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-700/80 border border-purple-500/40 flex items-center justify-center text-white font-bold shadow-inner">
-            <span className="text-xl">📊</span>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500/80 to-indigo-600/80 border border-purple-300/30 flex items-center justify-center text-white shadow-inner shrink-0">
+            <Layers className="w-5 h-5" />
           </div>
-          <div>
-            <div className="font-extrabold text-base sm:text-lg leading-tight tracking-wide flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="font-extrabold text-sm sm:text-base leading-tight tracking-wide truncate">
               <span>{t("common.appTitle", { lng: lang })}</span>
+            </div>
+            <div className="hidden sm:block text-[10px] font-semibold text-purple-200/80 truncate">
+              {lang === "ar"
+                ? "بوابة العمليات الداخلية • الاعتمادات • ذكاء الأعمال"
+                : "Internal Operations • Approvals • Merchandising BI"}
             </div>
           </div>
         </div>
