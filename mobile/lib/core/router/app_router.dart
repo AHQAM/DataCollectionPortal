@@ -10,6 +10,7 @@ import '../../features/requests/presentation/request_records_screen.dart';
 import '../../features/forms/presentation/dynamic_form_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/sync/presentation/failed_submissions_screen.dart';
+import '../../features/workflows/presentation/workflows_hub_screen.dart';
 
 part 'app_router.g.dart';
 
@@ -96,6 +97,10 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: '/failed-submissions',
         builder: (context, state) => const FailedSubmissionsScreen(),
+      ),
+      GoRoute(
+        path: '/workflows',
+        builder: (context, state) => const WorkflowsHubScreen(),
       ),
     ],
   );

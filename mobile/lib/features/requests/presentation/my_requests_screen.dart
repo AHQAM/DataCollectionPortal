@@ -37,6 +37,13 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
         title: Text(l10n.myRequests),
         actions: [
           IconButton(
+            icon: const Icon(Icons.fact_check_outlined),
+            tooltip: isArabic
+                ? 'الإجراءات والاعتمادات'
+                : 'Procedures & Approvals',
+            onPressed: () => context.push('/workflows'),
+          ),
+          IconButton(
             icon: const Icon(Icons.notifications_outlined),
             tooltip: isArabic ? 'الإشعارات' : 'Notifications',
             onPressed: () => context.push('/notifications'),

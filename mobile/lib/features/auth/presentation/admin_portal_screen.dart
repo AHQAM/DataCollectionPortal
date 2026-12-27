@@ -57,6 +57,22 @@ class AdminPortalScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 32),
               ElevatedButton.icon(
+                onPressed: () => context.push('/workflows'),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text(
+                  'Procedures & Approvals / الإجراءات والاعتمادات',
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
                 onPressed: () => _launchAdminPortal(context),
                 icon: const Icon(Icons.open_in_browser),
                 label: const Text('Open Web Admin'),
