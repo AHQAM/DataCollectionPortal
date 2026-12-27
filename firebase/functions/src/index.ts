@@ -94,3 +94,17 @@ export {
   deleteRole,
   updateUserOrgAssignment,
 } from "./orgManagement";
+
+// Configurable Procedure Catalog & Multi-Step Approval Engine
+export {
+  saveProcedure,
+  publishProcedure,
+  archiveProcedure,
+  deleteProcedure,
+} from "./procedureManagement";
+export {
+  submitWorkflowInstance,
+  actOnWorkflowInstance,
+  resubmitWorkflowInstance,
+  cancelWorkflowInstance,
+} from "./workflowEngine";

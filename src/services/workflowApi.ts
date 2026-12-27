@@ -1,0 +1,92 @@
+import { httpsCallable } from "firebase/functions";
+import { functions } from "../firebase";
+import {
+  ApprovalStepDefinition,
+  ProcedureField,
+  ProcedureVisibility,
+  WorkflowStatus,
+} from "../types";
+
+export const workflowApi = {
+  saveProcedure: async (payload: {
+    procedureId?: string;
+    code: string;
+    departmentId?: string | null;
+    category?: string;
+    titleAr: string;
+    titleEn?: string;
+    descriptionAr?: string;
+    descriptionEn?: string;
+    fields: ProcedureField[];
+    approvalSteps: ApprovalStepDefinition[];
+    visibility?: ProcedureVisibility;
+  }) => {
+    const fn = httpsCallable(functions, "saveProcedure");
+    const res = await fn(payload);
+    return res.data as {
+      success: boolean;
+      procedureId: string;
+      schemaVersion: number;
+    };
+  },
+
+  publishProcedure: async (procedureId: string) => {
+    const fn = httpsCallable(functions, "publishProcedure");
+    const res = await fn({ procedureId });
+    return res.data as { success: boolean };
+  },
+
+  archiveProcedure: async (procedureId: string) => {
+    const fn = httpsCallable(functions, "archiveProcedure");
+    const res = await fn({ procedureId });
+    return res.data as { success: boolean };
+  },
+
+  deleteProcedure: async (procedureId: string) => {
+    const fn = httpsCallable(functions, "deleteProcedure");
+    const res = await fn({ procedureId });
+    return res.data as { success: boolean };
+  },
+
+  submitWorkflowInstance: async (payload: {
+    procedureId: string;
+    formData: Record<string, unknown>;
+    comment?: string;
+  }) => {
+    const fn = httpsCallable(functions, "submitWorkflowInstance");
+    const res = await fn(payload);
+    return res.data as {
+      success: boolean;
+      instanceId: string;
+      referenceNo: string;
+      status: WorkflowStatus;
+    };
+  },
+
+  actOnWorkflowInstance: async (payload: {
+    instanceId: string;
+    action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
+    comment?: string;
+    targetApproverId?: string;
+  }) => {
+    const fn = httpsCallable(functions, "actOnWorkflowInstance");
+    const res = await fn(payload);
+    return res.data as { success: boolean; status: WorkflowStatus };
+  },
+
+  resubmitWorkflowInstance: async (payload: {
+    instanceId: string;
+    formData: Record<string, unknown>;
+    comment?: string;
+  }) => {
+    const fn = httpsCallable(functions, "resubmitWorkflowInstance");
+    const res = await fn(payload);
+    return res.data as { success: boolean; status: WorkflowStatus };
+  },
+
+  cancelWorkflowInstance: async (instanceId: string, reason?: string) => {
+    const fn = httpsCallable(functions, "cancelWorkflowInstance");
+    const res = await fn({ instanceId, reason });
+    return res.data as { success: boolean; status: WorkflowStatus };
+  },
+};

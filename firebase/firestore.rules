@@ -8,6 +8,10 @@ rules_version = '2';
 //   - role: 'ADMIN' | 'SUPERVISOR' | 'REP'
 //   - branchId: string (for SUPERVISOR / REP)
 //   - allowedRegionNos: list<string> (for REP)
+//   - departmentId: string | null (organizational department scope)
+//   - canApprove: bool (approval permission)
+//   - canManageProcedures: bool (procedure catalog management permission)
+//   - canViewAllDepartments: bool (cross-department read visibility)
 //
 // Collections:
 //   - users/{userId}: user profile (role, branchId, isActive, fcmToken?, fcmTokenUpdatedAt?, preferredLanguage?)
@@ -15,6 +19,8 @@ rules_version = '2';
 //   - regions/{regionId}: regionId, regionNo, regionNameAr, regionNameEn, branchId, isActive, createdAt, updatedAt
 //   - departments/{departmentId}: departmentId, code, nameAr, nameEn, descriptionAr, descriptionEn, parentDepartmentId?, headUserId?, sortOrder, isActive, createdAt, updatedAt (server-managed writes)
 //   - roles/{roleId}: roleId, code, nameAr, nameEn, descriptionAr, descriptionEn, scope, permissions, isSystem, isActive, createdAt, updatedAt (server-managed writes)
+//   - procedures/{procedureId}: procedureId, code, departmentId?, category, titleAr, titleEn, descriptionAr?, descriptionEn?, status ('Draft' | 'Published' | 'Archived'), schemaVersion, fields, approvalSteps, visibility, createdBy, createdAt, updatedAt, publishedAt? (server-managed writes via procedureManagement.ts)
+//   - workflowInstances/{instanceId}: instanceId, referenceNo, procedureId, procedureCode, procedureTitleAr, procedureTitleEn, procedureVersion, departmentId?, branchId?, requesterId, requesterNameAr, requesterNameEn, requesterDepartmentId?, status ('PendingApproval' | 'ReturnedForEdit' | 'Approved' | 'Rejected' | 'Cancelled'), formData, fieldsSnapshot, approvalStepsSnapshot, currentStepIndex, currentApproverIds, participantIds, slaDueAt?, approvalHistory, createdAt, submittedAt, completedAt?, updatedAt (server-managed writes via workflowEngine.ts)
 //   - requests/{requestId}: requestId, status, branchId, targetBranches, targetRegions (server-managed writes)
 //   - request_fields/{fieldId} & requests/{requestId}/fields/{fieldId}: form field definitions (server-managed writes)
 //   - requestTemplates/{templateId}: admin templates (server-managed writes)
@@ -55,6 +61,30 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function canManageProcedures() {
+      return isAuthenticated()
+        && request.auth.token.get('canManageProcedures', false) == true;
+    }
+
+    function canViewAllDepartments() {
+      return isAuthenticated()
+        && request.auth.token.get('canViewAllDepartments', false) == true;
+    }
+
+    function canApprove() {
+      return isAuthenticated()
+        && request.auth.token.get('canApprove', false) == true;
+    }
+
+    function hasDepartmentWorkflowAccess() {
+      return isAuthenticated()
+        && (isSupervisor() || canApprove())
+        && request.auth.token.get('departmentId', null) is string
+        && request.auth.token.get('departmentId', null).size() > 0
+        && resource.data.get('departmentId', null) is string
+        && resource.data.get('departmentId', null) == request.auth.token.get('departmentId', null);
     }
 
     // Check if supervisor has branch access
@@ -271,6 +301,45 @@ service cloud.firestore {
       allow read: if isAuthenticated();
 
       // Only trusted Cloud Functions (orgManagement.ts) may mutate roles
+      allow write: if false;
+    }
+
+    // ============================================================
+    // PROCEDURES COLLECTION
+    // ============================================================
+    match /procedures/{procedureId} {
+      // Admin and users with canManageProcedures claim can read all procedures (Draft, Published, Archived).
+      // Any other authenticated user can read only Published procedures.
+      allow read: if isAdmin()
+        || canManageProcedures()
+        || (isAuthenticated() && resource.data.status == 'Published');
+
+      // Only trusted Cloud Functions (procedureManagement.ts) may mutate procedures
+      allow write: if false;
+    }
+
+    // ============================================================
+    // WORKFLOW INSTANCES COLLECTION
+    // ============================================================
+    match /workflowInstances/{instanceId} {
+      // Admin and users with canViewAllDepartments claim can read all workflow instances.
+      // Other authenticated users can read an instance only if they are:
+      //   - the requester,
+      //   - a current approver,
+      //   - a workflow participant, or
+      //   - a supervisor / approver in the instance's department.
+      // Note: .hasAny([uid]) enforces list semantics (rejects maps/strings/null)
+      // while remaining compatible with Firestore's array-contains query planner.
+      allow read: if isAdmin()
+        || canViewAllDepartments()
+        || (isAuthenticated() && (
+          resource.data.get('requesterId', '') == request.auth.uid
+          || resource.data.get('currentApproverIds', []).hasAny([request.auth.uid])
+          || resource.data.get('participantIds', []).hasAny([request.auth.uid])
+          || hasDepartmentWorkflowAccess()
+        ));
+
+      // Only trusted Cloud Functions (workflowEngine.ts) may mutate workflow instances
       allow write: if false;
     }
 

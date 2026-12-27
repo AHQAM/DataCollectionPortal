@@ -1,0 +1,702 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { v4 as uuidv4 } from "uuid";
+import { db } from "./config/db";
+import { onCallGen2, HttpsError } from "./config/gen2";
+import { logAuditSafe } from "./auditLogger";
+import { sendNotificationInternal } from "./notificationService";
+import { USER_ROLES } from "./roles";
+import {
+  ApprovalStepDefinition,
+  ProcedureField,
+  ProcedureVisibility,
+  computeSlaDueAt,
+  resolveStepApprovers,
+  validateFormDataAgainstFields,
+} from "./config/workflowResolver";
+
+type WorkflowAction = "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
+
+function isUserAllowedForProcedure(
+  visibility: ProcedureVisibility | undefined,
+  userData: Record<string, unknown>,
+  isAdmin: boolean,
+): boolean {
+  if (isAdmin || !visibility) return true;
+  const depts = visibility.departmentIds || [];
+  const branches = visibility.branchIds || [];
+  const roles = visibility.roleIds || [];
+
+  if (
+    depts.length > 0 &&
+    (typeof userData.departmentId !== "string" ||
+      !depts.includes(userData.departmentId))
+  ) {
+    return false;
+  }
+  if (
+    branches.length > 0 &&
+    (typeof userData.branchId !== "string" ||
+      !branches.includes(userData.branchId))
+  ) {
+    return false;
+  }
+  if (roles.length > 0) {
+    const userRoles = Array.isArray(userData.customRoleIds)
+      ? userData.customRoleIds
+      : [];
+    const hasMatch = roles.some(
+      (r) => userRoles.includes(r) || userData.role === r,
+    );
+    if (!hasMatch) return false;
+  }
+  return true;
+}
+
+async function notifyUsersSafe(
+  userIds: string[],
+  titleAr: string,
+  titleEn: string,
+  bodyAr: string,
+  bodyEn: string,
+  data: Record<string, string>,
+) {
+  await Promise.allSettled(
+    userIds.map((uid) =>
+      sendNotificationInternal(uid, titleAr, titleEn, bodyAr, bodyEn, data),
+    ),
+  );
+}
+
+/**
+ * submitWorkflowInstance — submits a new self-service internal procedure instance
+ * and routes it to Step 1 approvers (or auto-approves if 0 approval steps are configured).
+ */
+export const submitWorkflowInstance = onCallGen2(async (data, context) => {
+  if (!context.auth) {
+    throw new HttpsError(
+      "unauthenticated",
+      "يجب تسجيل الدخول أولاً. | Authentication required.",
+    );
+  }
+
+  const { procedureId, formData, comment } = data || {};
+  if (typeof procedureId !== "string" || !procedureId.trim()) {
+    throw new HttpsError("invalid-argument", "procedureId is required.");
+  }
+
+  const uid = context.auth.uid;
+  const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
+
+  const [procDoc, userDoc] = await Promise.all([
+    db.collection("procedures").doc(procedureId.trim()).get(),
+    db.collection("users").doc(uid).get(),
+  ]);
+
+  if (!procDoc.exists) {
+    throw new HttpsError("not-found", "Procedure not found.");
+  }
+  const proc = procDoc.data()!;
+  if (proc.status !== "Published") {
+    throw new HttpsError(
+      "failed-precondition",
+      "هذا الإجراء غير منشور حالياً. | This procedure is not published.",
+    );
+  }
+
+  const userData: Record<string, unknown> = userDoc.exists
+    ? (userDoc.data() as Record<string, unknown>)
+    : {
+        userId: uid,
+        role: context.auth.token.role,
+        branchId: context.auth.token.branchId || null,
+        departmentId: context.auth.token.departmentId || null,
+        userNameAr: context.auth.token.userNameAr || uid,
+        userNameEn: context.auth.token.userNameEn || uid,
+      };
+
+  if (!isUserAllowedForProcedure(proc.visibility, userData, isAdmin)) {
+    throw new HttpsError(
+      "permission-denied",
+      "غير مصرح لك بتقديم هذا الإجراء. | You are not authorized to submit this procedure.",
+    );
+  }
+
+  const fields: ProcedureField[] = Array.isArray(proc.fields)
+    ? proc.fields
+    : [];
+  const approvalSteps: ApprovalStepDefinition[] = Array.isArray(
+    proc.approvalSteps,
+  )
+    ? proc.approvalSteps
+    : [];
+
+  const validFormData = validateFormDataAgainstFields(formData, fields);
+
+  let status: "PendingApproval" | "Approved" = "Approved";
+  let currentApproverIds: string[] = [];
+  let slaDueAt: string | null = null;
+
+  if (approvalSteps.length > 0) {
+    const firstStep = approvalSteps[0];
+    currentApproverIds = await resolveStepApprovers(
+      firstStep,
+      userData,
+      proc.departmentId || null,
+    );
+    if (currentApproverIds.length === 0) {
+      throw new HttpsError(
+        "failed-precondition",
+        `تعذر تحديد المعتمد للمرحلة الأولى (${firstStep.nameAr}). يرجى ضبط التسلسل الإداري أو مدير القسم أولاً. | Could not resolve an approver for step 1 (${firstStep.nameEn}). Please configure manager/department head first.`,
+      );
+    }
+    status = "PendingApproval";
+    slaDueAt = computeSlaDueAt(firstStep.slaHours);
+  }
+
+  const nowIso = new Date().toISOString();
+  const instanceId = `WF-${uuidv4().substring(0, 10).toUpperCase()}`;
+  const referenceNo = `${proc.code || "PROC"}-${new Date().getFullYear()}-${instanceId.slice(-6)}`;
+  const requesterNameAr = String(
+    userData.userNameAr || userData.username || uid,
+  );
+  const requesterNameEn = String(userData.userNameEn || requesterNameAr);
+
+  const participantIds = Array.from(new Set([uid, ...currentApproverIds]));
+  const initialHistory = [
+    {
+      stepIndex: -1,
+      stepNameAr: "تقديم الطلب",
+      stepNameEn: "Submitted",
+      actorId: uid,
+      actorNameAr: requesterNameAr,
+      actorNameEn: requesterNameEn,
+      action: "SUBMITTED",
+      comment: typeof comment === "string" ? comment.trim().slice(0, 1000) : "",
+      timestamp: nowIso,
+    },
+  ];
+
+  await db
+    .collection("workflowInstances")
+    .doc(instanceId)
+    .set({
+      instanceId,
+      referenceNo,
+      procedureId: proc.procedureId || procDoc.id,
+      procedureCode: proc.code || procDoc.id,
+      procedureTitleAr: proc.titleAr || "",
+      procedureTitleEn: proc.titleEn || proc.titleAr || "",
+      procedureVersion: proc.schemaVersion || 1,
+      departmentId: proc.departmentId || userData.departmentId || null,
+      branchId: userData.branchId || null,
+      requesterId: uid,
+      requesterNameAr,
+      requesterNameEn,
+      requesterDepartmentId: userData.departmentId || null,
+      status,
+      formData: validFormData,
+      fieldsSnapshot: fields,
+      approvalStepsSnapshot: approvalSteps,
+      currentStepIndex: 0,
+      currentApproverIds,
+      participantIds,
+      slaDueAt,
+      approvalHistory: initialHistory,
+      createdAt: nowIso,
+      submittedAt: nowIso,
+      completedAt: status === "Approved" ? nowIso : null,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+  if (currentApproverIds.length > 0) {
+    await notifyUsersSafe(
+      currentApproverIds,
+      `طلب اعتماد جديد: ${proc.titleAr}`,
+      `New Approval Request: ${proc.titleEn || proc.titleAr}`,
+      `قدم ${requesterNameAr} طلباً برقم ${referenceNo} بانتظار اعتمادك.`,
+      `${requesterNameEn} submitted ${referenceNo} awaiting your approval.`,
+      { instanceId, referenceNo, type: "WORKFLOW_APPROVAL_REQUIRED" },
+    );
+  }
+
+  await logAuditSafe({
+    userId: uid,
+    userRole: context.auth.token.role || "REP",
+    action: "WORKFLOW_SUBMITTED",
+    entityType: "WORKFLOW",
+    entityId: instanceId,
+    details: { procedureId: procDoc.id, referenceNo, status },
+  });
+
+  return { success: true, instanceId, referenceNo, status };
+});
+
+/**
+ * actOnWorkflowInstance — atomic Approve / Reject / Return-for-Edit / Reassign action.
+ */
+export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
+  if (!context.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const { instanceId, action, comment, targetApproverId } = data || {};
+  if (typeof instanceId !== "string" || !instanceId.trim()) {
+    throw new HttpsError("invalid-argument", "instanceId is required.");
+  }
+  const validActions: WorkflowAction[] = [
+    "APPROVE",
+    "REJECT",
+    "RETURN",
+    "REASSIGN",
+  ];
+  if (
+    typeof action !== "string" ||
+    !validActions.includes(action as WorkflowAction)
+  ) {
+    throw new HttpsError(
+      "invalid-argument",
+      "action must be APPROVE, REJECT, RETURN, or REASSIGN.",
+    );
+  }
+  const typedAction = action as WorkflowAction;
+
+  const actorId = context.auth.uid;
+  const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
+  const cleanComment =
+    typeof comment === "string" ? comment.trim().slice(0, 1000) : "";
+
+  const actorDoc = await db.collection("users").doc(actorId).get();
+  const actorData = actorDoc.exists ? actorDoc.data()! : {};
+  const actorNameAr = String(
+    actorData.userNameAr || context.auth.token.userNameAr || actorId,
+  );
+  const actorNameEn = String(
+    actorData.userNameEn || context.auth.token.userNameEn || actorNameAr,
+  );
+
+  let reassignTargetName = "";
+  if (action === "REASSIGN") {
+    if (typeof targetApproverId !== "string" || !targetApproverId.trim()) {
+      throw new HttpsError(
+        "invalid-argument",
+        "targetApproverId is required for REASSIGN.",
+      );
+    }
+    const targetDoc = await db
+      .collection("users")
+      .doc(targetApproverId.trim())
+      .get();
+    if (!targetDoc.exists || targetDoc.data()?.isActive === false) {
+      throw new HttpsError(
+        "not-found",
+        "Target approver not found or inactive.",
+      );
+    }
+    reassignTargetName = String(
+      targetDoc.data()?.userNameAr || targetApproverId.trim(),
+    );
+  }
+
+  const instanceRef = db.collection("workflowInstances").doc(instanceId.trim());
+  const preDoc = await instanceRef.get();
+  if (!preDoc.exists) {
+    throw new HttpsError("not-found", "Workflow instance not found.");
+  }
+  const preData = preDoc.data()!;
+  const steps: ApprovalStepDefinition[] = Array.isArray(
+    preData.approvalStepsSnapshot,
+  )
+    ? preData.approvalStepsSnapshot
+    : [];
+  const curIdx =
+    typeof preData.currentStepIndex === "number" ? preData.currentStepIndex : 0;
+
+  // Pre-resolve next step approvers outside the transaction if approving a non-final step
+  let preResolvedNextApprovers: string[] = [];
+  if (action === "APPROVE" && curIdx + 1 < steps.length) {
+    const reqUserDoc = await db
+      .collection("users")
+      .doc(preData.requesterId)
+      .get();
+    const reqUserData = reqUserDoc.exists
+      ? (reqUserDoc.data() as Record<string, unknown>)
+      : {
+          branchId: preData.branchId,
+          departmentId: preData.requesterDepartmentId,
+        };
+    preResolvedNextApprovers = await resolveStepApprovers(
+      steps[curIdx + 1],
+      reqUserData,
+      preData.departmentId || null,
+    );
+    if (preResolvedNextApprovers.length === 0) {
+      throw new HttpsError(
+        "failed-precondition",
+        `تعذر تحديد المعتمد للمرحلة التالية (${steps[curIdx + 1].nameAr}). | Could not resolve approver for next step (${steps[curIdx + 1].nameEn}).`,
+      );
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+
+  const txResult = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(instanceRef);
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "Workflow instance not found.");
+    }
+    const inst = snap.data()!;
+    if (inst.status !== "PendingApproval") {
+      throw new HttpsError(
+        "failed-precondition",
+        "هذا الطلب ليس في حالة انتظار الاعتماد. | Workflow is not pending approval.",
+      );
+    }
+
+    const currentApprovers: string[] = Array.isArray(inst.currentApproverIds)
+      ? inst.currentApproverIds
+      : [];
+    if (!isAdmin && !currentApprovers.includes(actorId)) {
+      throw new HttpsError(
+        "permission-denied",
+        "لست مخولاً لاتخاذ إجراء على هذه المرحلة. | You are not an assigned approver for this step.",
+      );
+    }
+
+    const txSteps: ApprovalStepDefinition[] = Array.isArray(
+      inst.approvalStepsSnapshot,
+    )
+      ? inst.approvalStepsSnapshot
+      : [];
+    const stepIdx =
+      typeof inst.currentStepIndex === "number" ? inst.currentStepIndex : 0;
+    const step = txSteps[stepIdx];
+
+    if (action === "REJECT" && step?.requireCommentOnReject && !cleanComment) {
+      throw new HttpsError(
+        "invalid-argument",
+        "يجب كتابة سبب الرفض. | A comment is required when rejecting.",
+      );
+    }
+    if (action === "RETURN" && step && !step.allowReturnForEdit) {
+      throw new HttpsError(
+        "failed-precondition",
+        "لا يسمح بإرجاع الطلب للتعديل في هذه المرحلة. | Return for edit is disabled on this step.",
+      );
+    }
+
+    const history = Array.isArray(inst.approvalHistory)
+      ? [...inst.approvalHistory]
+      : [];
+    const participants = new Set<string>(
+      Array.isArray(inst.participantIds) ? inst.participantIds : [],
+    );
+    participants.add(actorId);
+
+    const actionMap: Record<WorkflowAction, string> = {
+      APPROVE: "APPROVED",
+      REJECT: "REJECTED",
+      RETURN: "RETURNED",
+      REASSIGN: "REASSIGNED",
+    };
+
+    history.push({
+      stepIndex: stepIdx,
+      stepNameAr: step?.nameAr || `المرحلة ${stepIdx + 1}`,
+      stepNameEn: step?.nameEn || `Step ${stepIdx + 1}`,
+      actorId,
+      actorNameAr,
+      actorNameEn,
+      action: actionMap[typedAction],
+      comment:
+        action === "REASSIGN"
+          ? `${cleanComment ? cleanComment + " — " : ""}→ ${reassignTargetName}`
+          : cleanComment,
+      timestamp: nowIso,
+    });
+
+    let nextStatus = inst.status;
+    let nextStepIndex = stepIdx;
+    let nextApprovers: string[] = currentApprovers;
+    let nextSlaDueAt: string | null = inst.slaDueAt || null;
+    let completedAt: string | null = null;
+    let notifyTargets: string[] = [];
+
+    if (action === "APPROVE") {
+      if (stepIdx + 1 < txSteps.length) {
+        nextStepIndex = stepIdx + 1;
+        nextApprovers = preResolvedNextApprovers;
+        nextApprovers.forEach((id) => participants.add(id));
+        nextSlaDueAt = computeSlaDueAt(txSteps[nextStepIndex].slaHours);
+        nextStatus = "PendingApproval";
+        notifyTargets = nextApprovers;
+      } else {
+        nextStatus = "Approved";
+        nextApprovers = [];
+        nextSlaDueAt = null;
+        completedAt = nowIso;
+        notifyTargets = [inst.requesterId];
+      }
+    } else if (action === "REJECT") {
+      nextStatus = "Rejected";
+      nextApprovers = [];
+      nextSlaDueAt = null;
+      completedAt = nowIso;
+      notifyTargets = [inst.requesterId];
+    } else if (action === "RETURN") {
+      nextStatus = "ReturnedForEdit";
+      nextApprovers = [];
+      nextSlaDueAt = null;
+      notifyTargets = [inst.requesterId];
+    } else if (action === "REASSIGN") {
+      const targetId = String(targetApproverId).trim();
+      nextApprovers = [targetId];
+      participants.add(targetId);
+      notifyTargets = [targetId];
+    }
+
+    tx.update(instanceRef, {
+      status: nextStatus,
+      currentStepIndex: nextStepIndex,
+      currentApproverIds: nextApprovers,
+      participantIds: Array.from(participants),
+      slaDueAt: nextSlaDueAt,
+      approvalHistory: history,
+      completedAt,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      status: nextStatus,
+      referenceNo: inst.referenceNo,
+      titleAr: inst.procedureTitleAr,
+      titleEn: inst.procedureTitleEn,
+      notifyTargets,
+    };
+  });
+
+  if (txResult.notifyTargets.length > 0) {
+    const statusLabelAr: Record<string, string> = {
+      Approved: "تمت الموافقة النهائية على طلبك",
+      Rejected: "تم رفض طلبك",
+      ReturnedForEdit: "تم إرجاع طلبك للتعديل",
+      PendingApproval: "طلب بانتظار اعتمادك",
+    };
+    const statusLabelEn: Record<string, string> = {
+      Approved: "Your request was approved",
+      Rejected: "Your request was rejected",
+      ReturnedForEdit: "Your request was returned for edit",
+      PendingApproval: "Request awaiting your approval",
+    };
+    await notifyUsersSafe(
+      txResult.notifyTargets,
+      `${statusLabelAr[txResult.status] || "تحديث طلب"}: ${txResult.titleAr}`,
+      `${statusLabelEn[txResult.status] || "Workflow Update"}: ${txResult.titleEn}`,
+      `المرجع ${txResult.referenceNo}${cleanComment ? ` — ${cleanComment}` : ""}`,
+      `Ref ${txResult.referenceNo}${cleanComment ? ` — ${cleanComment}` : ""}`,
+      {
+        instanceId: instanceId.trim(),
+        referenceNo: txResult.referenceNo,
+        status: txResult.status,
+      },
+    );
+  }
+
+  await logAuditSafe({
+    userId: actorId,
+    userRole: context.auth.token.role || "SUPERVISOR",
+    action: `WORKFLOW_${action}`,
+    entityType: "WORKFLOW",
+    entityId: instanceId.trim(),
+    details: { nextStatus: txResult.status, referenceNo: txResult.referenceNo },
+  });
+
+  return { success: true, status: txResult.status };
+});
+
+/**
+ * resubmitWorkflowInstance — allows the requester to update formData and resubmit after ReturnedForEdit.
+ */
+export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
+  if (!context.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const { instanceId, formData, comment } = data || {};
+  if (typeof instanceId !== "string" || !instanceId.trim()) {
+    throw new HttpsError("invalid-argument", "instanceId is required.");
+  }
+
+  const uid = context.auth.uid;
+  const instanceRef = db.collection("workflowInstances").doc(instanceId.trim());
+  const docSnap = await instanceRef.get();
+  if (!docSnap.exists) {
+    throw new HttpsError("not-found", "Workflow instance not found.");
+  }
+  const inst = docSnap.data()!;
+  if (inst.requesterId !== uid) {
+    throw new HttpsError(
+      "permission-denied",
+      "فقط مقدم الطلب يمكنه إعادة الإرسال. | Only the requester can resubmit.",
+    );
+  }
+  if (inst.status !== "ReturnedForEdit") {
+    throw new HttpsError(
+      "failed-precondition",
+      "الطلب ليس في حالة إرجاع للتعديل. | Request is not returned for edit.",
+    );
+  }
+
+  const fields: ProcedureField[] = Array.isArray(inst.fieldsSnapshot)
+    ? inst.fieldsSnapshot
+    : [];
+  const validFormData = validateFormDataAgainstFields(formData, fields);
+  const steps: ApprovalStepDefinition[] = Array.isArray(
+    inst.approvalStepsSnapshot,
+  )
+    ? inst.approvalStepsSnapshot
+    : [];
+  const stepIdx =
+    typeof inst.currentStepIndex === "number" ? inst.currentStepIndex : 0;
+  const step = steps[stepIdx];
+
+  const reqUserDoc = await db.collection("users").doc(uid).get();
+  const reqUserData = reqUserDoc.exists
+    ? (reqUserDoc.data() as Record<string, unknown>)
+    : { branchId: inst.branchId, departmentId: inst.requesterDepartmentId };
+
+  const approvers = step
+    ? await resolveStepApprovers(step, reqUserData, inst.departmentId || null)
+    : [];
+  if (step && approvers.length === 0) {
+    throw new HttpsError(
+      "failed-precondition",
+      "تعذر تحديد المعتمد لإعادة التوجيه. | Could not resolve approver on resubmission.",
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const history = Array.isArray(inst.approvalHistory)
+    ? [...inst.approvalHistory]
+    : [];
+  history.push({
+    stepIndex: stepIdx,
+    stepNameAr: "إعادة إرسال بعد التعديل",
+    stepNameEn: "Resubmitted",
+    actorId: uid,
+    actorNameAr: inst.requesterNameAr || uid,
+    actorNameEn: inst.requesterNameEn || uid,
+    action: "RESUBMITTED",
+    comment: typeof comment === "string" ? comment.trim().slice(0, 1000) : "",
+    timestamp: nowIso,
+  });
+
+  const participants = Array.from(
+    new Set([...(inst.participantIds || []), ...approvers]),
+  );
+
+  await instanceRef.update({
+    formData: validFormData,
+    status: "PendingApproval",
+    currentApproverIds: approvers,
+    participantIds: participants,
+    slaDueAt: computeSlaDueAt(step?.slaHours ?? null),
+    approvalHistory: history,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+
+  if (approvers.length > 0) {
+    await notifyUsersSafe(
+      approvers,
+      `إعادة إرسال طلب للاعتماد: ${inst.procedureTitleAr}`,
+      `Resubmitted Approval Request: ${inst.procedureTitleEn}`,
+      `قام ${inst.requesterNameAr} بتعديل وإعادة إرسال ${inst.referenceNo}.`,
+      `${inst.requesterNameEn} updated and resubmitted ${inst.referenceNo}.`,
+      { instanceId: instanceRef.id, referenceNo: inst.referenceNo },
+    );
+  }
+
+  await logAuditSafe({
+    userId: uid,
+    userRole: context.auth.token.role || "REP",
+    action: "WORKFLOW_RESUBMITTED",
+    entityType: "WORKFLOW",
+    entityId: instanceRef.id,
+  });
+
+  return { success: true, status: "PendingApproval" };
+});
+
+/**
+ * cancelWorkflowInstance — requester or admin cancels an open workflow instance.
+ */
+export const cancelWorkflowInstance = onCallGen2(async (data, context) => {
+  if (!context.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const { instanceId, reason } = data || {};
+  if (typeof instanceId !== "string" || !instanceId.trim()) {
+    throw new HttpsError("invalid-argument", "instanceId is required.");
+  }
+
+  const uid = context.auth.uid;
+  const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
+  const instanceRef = db.collection("workflowInstances").doc(instanceId.trim());
+  const docSnap = await instanceRef.get();
+  if (!docSnap.exists) {
+    throw new HttpsError("not-found", "Workflow instance not found.");
+  }
+  const inst = docSnap.data()!;
+  if (!isAdmin && inst.requesterId !== uid) {
+    throw new HttpsError(
+      "permission-denied",
+      "فقط مقدم الطلب أو المسؤول يمكنه إلغاء الطلب. | Only the requester or admin can cancel.",
+    );
+  }
+  if (
+    inst.status === "Approved" ||
+    inst.status === "Rejected" ||
+    inst.status === "Cancelled"
+  ) {
+    throw new HttpsError(
+      "failed-precondition",
+      "لا يمكن إلغاء طلب منتهٍ. | Cannot cancel a completed workflow.",
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const history = Array.isArray(inst.approvalHistory)
+    ? [...inst.approvalHistory]
+    : [];
+  history.push({
+    stepIndex:
+      typeof inst.currentStepIndex === "number" ? inst.currentStepIndex : 0,
+    stepNameAr: "إلغاء الطلب",
+    stepNameEn: "Cancelled",
+    actorId: uid,
+    actorNameAr: context.auth.token.userNameAr || uid,
+    actorNameEn: context.auth.token.userNameEn || uid,
+    action: "CANCELLED",
+    comment: typeof reason === "string" ? reason.trim().slice(0, 500) : "",
+    timestamp: nowIso,
+  });
+
+  await instanceRef.update({
+    status: "Cancelled",
+    currentApproverIds: [],
+    slaDueAt: null,
+    completedAt: nowIso,
+    approvalHistory: history,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+
+  await logAuditSafe({
+    userId: uid,
+    userRole: context.auth.token.role || "REP",
+    action: "WORKFLOW_CANCELLED",
+    entityType: "WORKFLOW",
+    entityId: instanceRef.id,
+  });
+
+  return { success: true, status: "Cancelled" };
+});

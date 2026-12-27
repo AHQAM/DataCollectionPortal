@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useApp } from "../../context/AppContext";
 import {
   LayoutDashboard,
+  ClipboardCheck,
   FileText,
   UploadCloud,
   Users,
@@ -23,6 +24,10 @@ import { lazyWithRetry } from "../../utils/lazyWithRetry";
 const AdminDashboard = lazyWithRetry(
   () => import("./AdminDashboard"),
   "AdminDashboard",
+);
+const AdminWorkflows = lazyWithRetry(
+  () => import("./AdminWorkflows"),
+  "AdminWorkflows",
 );
 const AdminRequests = lazyWithRetry(
   () => import("./AdminRequests"),
@@ -80,7 +85,9 @@ export const AdminLayout: React.FC = () => {
   const { t } = useTranslation();
   const { lang, currentUser } = useApp();
 
-  const [currentModule, setCurrentModule] = useState<string>("dashboard");
+  const [currentModule, setCurrentModule] = useState<string>(() =>
+    currentUser?.role === "REP" ? "workflows" : "dashboard",
+  );
   const [activeBuilderRequestId, setActiveBuilderRequestId] = useState<
     string | null
   >(null);
@@ -96,6 +103,12 @@ export const AdminLayout: React.FC = () => {
       label: t("nav.dashboard", { lng: lang }),
       icon: LayoutDashboard,
       allowedRoles: ["ADMIN", "SUPERVISOR"],
+    },
+    {
+      id: "workflows",
+      label: t("nav.workflows", { lng: lang }),
+      icon: ClipboardCheck,
+      allowedRoles: ["ADMIN", "SUPERVISOR", "REP"],
     },
     {
       id: "organization",
@@ -202,6 +215,8 @@ export const AdminLayout: React.FC = () => {
     switch (currentModule) {
       case "dashboard":
         return <AdminDashboard onNavigate={(mod) => setCurrentModule(mod)} />;
+      case "workflows":
+        return <AdminWorkflows />;
       case "requests":
         return (
           <AdminRequests
@@ -330,7 +345,9 @@ export const AdminLayout: React.FC = () => {
                   <div className="text-[10px] text-purple-700 font-bold truncate">
                     {currentUser?.role === "ADMIN"
                       ? t("roles.adminFull", { lng: lang })
-                      : t("roles.supervisor", { lng: lang })}
+                      : currentUser?.role === "SUPERVISOR"
+                        ? t("roles.supervisor", { lng: lang })
+                        : t("roles.rep", { lng: lang })}
                   </div>
                 </div>
               </div>
@@ -400,7 +417,9 @@ export const AdminLayout: React.FC = () => {
               <div className="text-[10px] text-purple-700 font-bold truncate">
                 {currentUser?.role === "ADMIN"
                   ? t("roles.adminFull", { lng: lang })
-                  : t("roles.supervisor", { lng: lang })}
+                  : currentUser?.role === "SUPERVISOR"
+                    ? t("roles.supervisor", { lng: lang })
+                    : t("roles.rep", { lng: lang })}
               </div>
             </div>
           </div>

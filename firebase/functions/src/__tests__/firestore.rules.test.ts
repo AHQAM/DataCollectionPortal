@@ -330,4 +330,370 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("procedures collection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "procedures/PROC_PUBLISHED"), {
+          procedureId: "PROC_PUBLISHED",
+          code: "PROC_PUBLISHED",
+          departmentId: "HR",
+          category: "HR",
+          titleAr: "طلب إجازة",
+          titleEn: "Leave Request",
+          status: "Published",
+          schemaVersion: 1,
+          fields: [],
+          approvalSteps: [],
+        });
+        await setDoc(doc(firestore, "procedures/PROC_DRAFT"), {
+          procedureId: "PROC_DRAFT",
+          code: "PROC_DRAFT",
+          departmentId: "HR",
+          category: "HR",
+          titleAr: "مسودة إجراء",
+          titleEn: "Draft Procedure",
+          status: "Draft",
+          schemaVersion: 1,
+          fields: [],
+          approvalSteps: [],
+        });
+        await setDoc(doc(firestore, "procedures/PROC_ARCHIVED"), {
+          procedureId: "PROC_ARCHIVED",
+          code: "PROC_ARCHIVED",
+          departmentId: "HR",
+          category: "HR",
+          titleAr: "إجراء مؤرشف",
+          titleEn: "Archived Procedure",
+          status: "Archived",
+          schemaVersion: 1,
+          fields: [],
+          approvalSteps: [],
+        });
+      });
+    });
+
+    it("allows regular authenticated users to read Published procedures only and denies Draft/Archived", async () => {
+      const repDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+          allowedRegionNos: ["101"],
+        })
+        .firestore();
+
+      await assertSucceeds(getDoc(doc(repDb, "procedures/PROC_PUBLISHED")));
+      const publishedSnap = await assertSucceeds(
+        getDocs(
+          query(
+            collection(repDb, "procedures"),
+            where("status", "==", "Published"),
+          ),
+        ),
+      );
+      expect(publishedSnap.docs.map((d) => d.id)).toEqual(["PROC_PUBLISHED"]);
+
+      await assertFails(getDoc(doc(repDb, "procedures/PROC_DRAFT")));
+      await assertFails(getDoc(doc(repDb, "procedures/PROC_ARCHIVED")));
+      await assertFails(getDocs(collection(repDb, "procedures")));
+    });
+
+    it("allows ADMIN and users with canManageProcedures claim to read Draft, Published, and Archived procedures", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const procManagerDb = testEnv
+        .authenticatedContext("pm-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+          canManageProcedures: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, procManagerDb]) {
+        await assertSucceeds(getDoc(doc(db, "procedures/PROC_DRAFT")));
+        await assertSucceeds(getDoc(doc(db, "procedures/PROC_PUBLISHED")));
+        await assertSucceeds(getDoc(doc(db, "procedures/PROC_ARCHIVED")));
+        const allSnap = await assertSucceeds(
+          getDocs(collection(db, "procedures")),
+        );
+        expect(allSnap.docs.map((d) => d.id).sort()).toEqual([
+          "PROC_ARCHIVED",
+          "PROC_DRAFT",
+          "PROC_PUBLISHED",
+        ]);
+      }
+    });
+
+    it("denies unauthenticated users from reading procedures", async () => {
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+      await assertFails(getDoc(doc(unauthDb, "procedures/PROC_PUBLISHED")));
+      await assertFails(
+        getDocs(
+          query(
+            collection(unauthDb, "procedures"),
+            where("status", "==", "Published"),
+          ),
+        ),
+      );
+    });
+
+    it("denies direct client writes (create, update, delete) to procedures even by ADMIN or procedure managers", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const procManagerDb = testEnv
+        .authenticatedContext("pm-1", {
+          role: "SUPERVISOR",
+          canManageProcedures: true,
+        })
+        .firestore();
+      const repDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP" })
+        .firestore();
+
+      for (const db of [adminDb, procManagerDb, repDb]) {
+        await assertFails(
+          setDoc(doc(db, "procedures/PROC_NEW"), {
+            procedureId: "PROC_NEW",
+            code: "PROC_NEW",
+            titleAr: "جديد",
+            titleEn: "New",
+            status: "Draft",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "procedures/PROC_PUBLISHED"), {
+            status: "Archived",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "procedures/PROC_DRAFT")));
+      }
+    });
+  });
+
+  describe("workflowInstances collection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "workflowInstances/WF-SALES-1"), {
+          instanceId: "WF-SALES-1",
+          referenceNo: "LEAVE-2026-000001",
+          procedureId: "PROC_PUBLISHED",
+          departmentId: "SALES",
+          branchId: "branch-1",
+          requesterId: "rep-1",
+          status: "PendingApproval",
+          currentApproverIds: ["approver-1"],
+          participantIds: ["rep-1", "past-approver-1", "approver-1"],
+        });
+        await setDoc(doc(firestore, "workflowInstances/WF-HR-1"), {
+          instanceId: "WF-HR-1",
+          referenceNo: "HR-2026-000002",
+          procedureId: "PROC_PUBLISHED",
+          departmentId: "HR",
+          branchId: "branch-2",
+          requesterId: "rep-2",
+          status: "PendingApproval",
+          currentApproverIds: ["hr-approver-1"],
+          participantIds: ["rep-2", "hr-approver-1"],
+        });
+        await setDoc(doc(firestore, "workflowInstances/WF-NODEPT-1"), {
+          instanceId: "WF-NODEPT-1",
+          referenceNo: "GEN-2026-000003",
+          procedureId: "PROC_PUBLISHED",
+          departmentId: null,
+          branchId: "branch-1",
+          requesterId: "rep-2",
+          status: "PendingApproval",
+          currentApproverIds: ["approver-2"],
+          participantIds: ["rep-2", "approver-2"],
+        });
+      });
+    });
+
+    it("allows requester, current approver, and participant to read their workflow instances and denies unrelated users", async () => {
+      const requesterDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP", departmentId: "SALES" })
+        .firestore();
+      const approverDb = testEnv
+        .authenticatedContext("approver-1", {
+          role: "REP",
+          departmentId: "FINANCE",
+        })
+        .firestore();
+      const participantDb = testEnv
+        .authenticatedContext("past-approver-1", {
+          role: "REP",
+          departmentId: "FINANCE",
+        })
+        .firestore();
+      const unrelatedDb = testEnv
+        .authenticatedContext("rep-unrelated", {
+          role: "REP",
+          departmentId: "SALES",
+          canApprove: false,
+        })
+        .firestore();
+
+      // Direct getDoc succeeds for requester, current approver, and historical participant
+      await assertSucceeds(
+        getDoc(doc(requesterDb, "workflowInstances/WF-SALES-1")),
+      );
+      await assertSucceeds(
+        getDoc(doc(approverDb, "workflowInstances/WF-SALES-1")),
+      );
+      await assertSucceeds(
+        getDoc(doc(participantDb, "workflowInstances/WF-SALES-1")),
+      );
+
+      // Scoped queries align with rules
+      const requesterQuery = await assertSucceeds(
+        getDocs(
+          query(
+            collection(requesterDb, "workflowInstances"),
+            where("requesterId", "==", "rep-1"),
+          ),
+        ),
+      );
+      expect(requesterQuery.docs.map((d) => d.id)).toEqual(["WF-SALES-1"]);
+
+      const approverQuery = await assertSucceeds(
+        getDocs(
+          query(
+            collection(approverDb, "workflowInstances"),
+            where("currentApproverIds", "array-contains", "approver-1"),
+            where("status", "==", "PendingApproval"),
+          ),
+        ),
+      );
+      expect(approverQuery.docs.map((d) => d.id)).toEqual(["WF-SALES-1"]);
+
+      const participantQuery = await assertSucceeds(
+        getDocs(
+          query(
+            collection(participantDb, "workflowInstances"),
+            where("participantIds", "array-contains", "past-approver-1"),
+          ),
+        ),
+      );
+      expect(participantQuery.docs.map((d) => d.id)).toEqual(["WF-SALES-1"]);
+
+      // Unrelated users (even in the same department without supervisor/canApprove) are denied
+      await assertFails(
+        getDoc(doc(unrelatedDb, "workflowInstances/WF-SALES-1")),
+      );
+      await assertFails(getDocs(collection(unrelatedDb, "workflowInstances")));
+      await assertFails(getDoc(doc(requesterDb, "workflowInstances/WF-HR-1")));
+    });
+
+    it("allows ADMIN and users with canViewAllDepartments to read all workflow instances", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const execDb = testEnv
+        .authenticatedContext("exec-1", {
+          role: "REP",
+          canViewAllDepartments: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, execDb]) {
+        await assertSucceeds(getDoc(doc(db, "workflowInstances/WF-SALES-1")));
+        await assertSucceeds(getDoc(doc(db, "workflowInstances/WF-HR-1")));
+        const allSnap = await assertSucceeds(
+          getDocs(collection(db, "workflowInstances")),
+        );
+        expect(allSnap.docs.map((d) => d.id).sort()).toEqual([
+          "WF-HR-1",
+          "WF-NODEPT-1",
+          "WF-SALES-1",
+        ]);
+      }
+    });
+
+    it("allows same-department supervisors and approvers to read department workflow instances only", async () => {
+      const salesSupervisorDb = testEnv
+        .authenticatedContext("sup-sales", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+        })
+        .firestore();
+      const salesApproverDb = testEnv
+        .authenticatedContext("dept-approver-sales", {
+          role: "REP",
+          departmentId: "SALES",
+          canApprove: true,
+        })
+        .firestore();
+      const nullDeptSupervisorDb = testEnv
+        .authenticatedContext("sup-nodept", {
+          role: "SUPERVISOR",
+          departmentId: null,
+        })
+        .firestore();
+
+      for (const db of [salesSupervisorDb, salesApproverDb]) {
+        await assertSucceeds(getDoc(doc(db, "workflowInstances/WF-SALES-1")));
+        const deptSnap = await assertSucceeds(
+          getDocs(
+            query(
+              collection(db, "workflowInstances"),
+              where("departmentId", "==", "SALES"),
+              where("status", "==", "PendingApproval"),
+            ),
+          ),
+        );
+        expect(deptSnap.docs.map((d) => d.id)).toEqual(["WF-SALES-1"]);
+
+        // Other departments and null-department instances are denied
+        await assertFails(getDoc(doc(db, "workflowInstances/WF-HR-1")));
+        await assertFails(getDoc(doc(db, "workflowInstances/WF-NODEPT-1")));
+      }
+
+      // Supervisor with departmentId: null must NOT match instance with departmentId: null
+      await assertFails(
+        getDoc(doc(nullDeptSupervisorDb, "workflowInstances/WF-NODEPT-1")),
+      );
+    });
+
+    it("denies unauthenticated users from reading workflowInstances", async () => {
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+      await assertFails(getDoc(doc(unauthDb, "workflowInstances/WF-SALES-1")));
+      await assertFails(getDocs(collection(unauthDb, "workflowInstances")));
+    });
+
+    it("denies direct client writes (create, update, delete) to workflowInstances even by ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const requesterDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP", departmentId: "SALES" })
+        .firestore();
+      const approverDb = testEnv
+        .authenticatedContext("approver-1", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+          canApprove: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, requesterDb, approverDb]) {
+        await assertFails(
+          setDoc(doc(db, "workflowInstances/WF-FORGED"), {
+            instanceId: "WF-FORGED",
+            requesterId: "rep-1",
+            status: "Approved",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "workflowInstances/WF-SALES-1"), {
+            status: "Approved",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "workflowInstances/WF-SALES-1")));
+      }
+    });
+  });
 });

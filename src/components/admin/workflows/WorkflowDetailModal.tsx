@@ -1,0 +1,547 @@
+import React, { useState, useMemo } from "react";
+import {
+  X,
+  CheckCircle2,
+  XCircle,
+  RotateCcw,
+  UserPlus,
+  Ban,
+  Printer,
+  Clock,
+  FileText,
+  History,
+} from "lucide-react";
+import { Department, User, WorkflowInstance } from "../../../types";
+import {
+  getSlaInfo,
+  WORKFLOW_ACTION_LABELS,
+  WORKFLOW_STATUS_META,
+} from "./workflowConstants";
+
+interface WorkflowDetailModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  lang: "ar" | "en";
+  instance: WorkflowInstance | null;
+  currentUser: User | null;
+  users: User[];
+  departments: Department[];
+  onAct: (payload: {
+    instanceId: string;
+    action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
+    comment?: string;
+    targetApproverId?: string;
+  }) => Promise<void>;
+  onCancel: (instanceId: string, reason?: string) => Promise<void>;
+  onOpenResubmit: (instance: WorkflowInstance) => void;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatFieldValue(value: unknown, lang: "ar" | "en"): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") {
+    return value
+      ? lang === "ar"
+        ? "نعم"
+        : "Yes"
+      : lang === "ar"
+        ? "لا"
+        : "No";
+  }
+  if (value === "yes") return lang === "ar" ? "نعم" : "Yes";
+  if (value === "no") return lang === "ar" ? "لا" : "No";
+  if (Array.isArray(value)) return value.map(String).join(", ");
+  return String(value);
+}
+
+export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
+  isOpen,
+  onClose,
+  lang,
+  instance,
+  currentUser,
+  users,
+  departments,
+  onAct,
+  onCancel,
+  onOpenResubmit,
+}) => {
+  const isAr = lang === "ar";
+  const [comment, setComment] = useState("");
+  const [reassignUserId, setReassignUserId] = useState("");
+  const [showReassign, setShowReassign] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const deptName = useMemo(() => {
+    if (!instance?.departmentId) return null;
+    const dept = departments.find(
+      (d) => d.departmentId === instance.departmentId,
+    );
+    if (!dept) return null;
+    return isAr ? dept.nameAr : dept.nameEn || dept.nameAr;
+  }, [instance, departments, isAr]);
+
+  const activeUsers = useMemo(
+    () => users.filter((u) => u.isActive && u.userId !== currentUser?.userId),
+    [users, currentUser],
+  );
+
+  if (!isOpen || !instance) return null;
+
+  const statusMeta = WORKFLOW_STATUS_META[instance.status];
+  const currentStep =
+    instance.approvalStepsSnapshot[instance.currentStepIndex] || null;
+  const sla =
+    instance.status === "PendingApproval"
+      ? getSlaInfo(instance.slaDueAt, lang)
+      : null;
+
+  const isCurrentApprover =
+    instance.status === "PendingApproval" &&
+    Boolean(
+      currentUser &&
+      (instance.currentApproverIds.includes(currentUser.userId) ||
+        currentUser.role === "ADMIN"),
+    );
+
+  const canCancel =
+    (instance.status === "PendingApproval" ||
+      instance.status === "ReturnedForEdit") &&
+    Boolean(
+      currentUser &&
+      (instance.requesterId === currentUser.userId ||
+        currentUser.role === "ADMIN"),
+    );
+
+  const canResubmit =
+    instance.status === "ReturnedForEdit" &&
+    instance.requesterId === currentUser?.userId;
+
+  const handleAction = async (
+    action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN",
+  ) => {
+    setLocalError(null);
+    if (
+      action === "REJECT" &&
+      currentStep?.requireCommentOnReject &&
+      !comment.trim()
+    ) {
+      setLocalError(
+        isAr
+          ? "يرجى كتابة سبب الرفض في خانة الملاحظات."
+          : "Please enter a rejection reason in the comment box.",
+      );
+      return;
+    }
+    if (action === "REASSIGN" && !reassignUserId) {
+      setLocalError(
+        isAr
+          ? "يرجى اختيار الموظف البديل لإعادة الإسناد."
+          : "Please select a target user to reassign.",
+      );
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await onAct({
+        instanceId: instance.instanceId,
+        action,
+        comment: comment.trim() || undefined,
+        targetApproverId: action === "REASSIGN" ? reassignUserId : undefined,
+      });
+      setComment("");
+      setReassignUserId("");
+      setShowReassign(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    setBusy(true);
+    try {
+      await onCancel(instance.instanceId, comment.trim() || undefined);
+      setComment("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePrintOfficialForm = () => {
+    const printWin = window.open("", "_blank", "width=850,height=950");
+    if (!printWin) return;
+    const dir = isAr ? "rtl" : "ltr";
+    const title = isAr
+      ? instance.procedureTitleAr
+      : instance.procedureTitleEn || instance.procedureTitleAr;
+
+    const fieldRows = instance.fieldsSnapshot
+      .map((field) => {
+        const label = isAr ? field.labelAr : field.labelEn || field.labelAr;
+        const val = formatFieldValue(instance.formData[field.fieldKey], lang);
+        return `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(val)}</td></tr>`;
+      })
+      .join("");
+
+    const historyRows = instance.approvalHistory
+      .map((h) => {
+        const actionLabel = WORKFLOW_ACTION_LABELS[h.action];
+        return `<tr>
+          <td>${escapeHtml(isAr ? h.stepNameAr : h.stepNameEn)}</td>
+          <td>${escapeHtml(isAr ? h.actorNameAr : h.actorNameEn)}</td>
+          <td>${escapeHtml(isAr ? actionLabel.ar : actionLabel.en)}</td>
+          <td>${escapeHtml(h.comment || "—")}</td>
+          <td>${escapeHtml(new Date(h.timestamp).toLocaleString(isAr ? "ar-SA" : "en-US"))}</td>
+        </tr>`;
+      })
+      .join("");
+
+    printWin.document.write(`<!doctype html>
+      <html dir="${dir}" lang="${lang}">
+      <head>
+        <meta charset="utf-8" />
+        <title>${escapeHtml(instance.referenceNo)} - ${escapeHtml(title)}</title>
+        <style>
+          body { font-family: Arial, Tahoma, sans-serif; color: #0f172a; padding: 28px; }
+          .header { border-bottom: 2px solid #4c1d95; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-start; }
+          h1 { margin: 0 0 6px 0; font-size: 20px; color: #4c1d95; }
+          .meta { font-size: 12px; color: #475569; line-height: 1.6; }
+          .badge { display: inline-block; padding: 4px 10px; border-radius: 99px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: bold; }
+          h2 { font-size: 14px; margin: 20px 0 8px 0; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
+          th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: start; vertical-align: top; }
+          th { background: #f8fafc; width: 32%; font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <h1>${escapeHtml(title)}</h1>
+            <div class="meta">
+              ${isAr ? "الرقم المرجعي" : "Reference"}: <strong>${escapeHtml(instance.referenceNo)}</strong> |
+              ${isAr ? "مقدم الطلب" : "Requester"}: ${escapeHtml(isAr ? instance.requesterNameAr : instance.requesterNameEn)}
+              ${deptName ? ` | ${isAr ? "القسم" : "Department"}: ${escapeHtml(deptName)}` : ""}
+            </div>
+          </div>
+          <span class="badge">${escapeHtml(isAr ? statusMeta.labelAr : statusMeta.labelEn)}</span>
+        </div>
+        <h2>${isAr ? "بيانات النموذج" : "Form Data"}</h2>
+        <table><tbody>${fieldRows}</tbody></table>
+        <h2>${isAr ? "سجل الاعتمادات والتوقيعات" : "Approval History"}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>${isAr ? "المرحلة" : "Step"}</th>
+              <th>${isAr ? "المسؤول" : "Actor"}</th>
+              <th>${isAr ? "الإجراء" : "Action"}</th>
+              <th>${isAr ? "الملاحظات" : "Comment"}</th>
+              <th>${isAr ? "التاريخ" : "Timestamp"}</th>
+            </tr>
+          </thead>
+          <tbody>${historyRows}</tbody>
+        </table>
+      </body>
+      </html>`);
+    printWin.document.close();
+    printWin.focus();
+    printWin.print();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-2xl rounded-2xl p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-5">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs font-extrabold text-purple-900 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-lg">
+                {instance.referenceNo}
+              </span>
+              <span
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusMeta.badgeClass}`}
+              >
+                {isAr ? statusMeta.labelAr : statusMeta.labelEn}
+              </span>
+              {sla && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                    sla.isOverdue
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : "bg-slate-50 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  {sla.label}
+                </span>
+              )}
+            </div>
+            <h2 className="font-extrabold text-base text-slate-900">
+              {isAr
+                ? instance.procedureTitleAr
+                : instance.procedureTitleEn || instance.procedureTitleAr}
+            </h2>
+            <p className="text-xs text-slate-500">
+              {isAr ? "مقدم الطلب:" : "Requester:"}{" "}
+              <strong className="text-slate-700">
+                {isAr
+                  ? instance.requesterNameAr
+                  : instance.requesterNameEn || instance.requesterNameAr}
+              </strong>
+              {deptName ? ` • ${deptName}` : ""}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handlePrintOfficialForm}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              title={isAr ? "طباعة النموذج الرسمي" : "Print Official Form"}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{isAr ? "طباعة" : "Print"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              aria-label={isAr ? "إغلاق" : "Close"}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Form Data Snapshot */}
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+            <FileText className="w-4 h-4 text-purple-700" />
+            <span>{isAr ? "بيانات الطلب" : "Submitted Form Data"}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/80 border border-slate-200 rounded-xl p-4">
+            {instance.fieldsSnapshot.map((field) => (
+              <div
+                key={field.fieldKey}
+                className={
+                  field.fieldType === "textarea" ? "sm:col-span-2" : ""
+                }
+              >
+                <div className="text-[11px] font-bold text-slate-500">
+                  {isAr ? field.labelAr : field.labelEn || field.labelAr}
+                </div>
+                <div className="text-xs font-bold text-slate-900 mt-0.5 whitespace-pre-wrap">
+                  {formatFieldValue(instance.formData[field.fieldKey], lang)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Approval Progress & History */}
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+            <History className="w-4 h-4 text-purple-700" />
+            <span>{isAr ? "سجل مراحل الاعتماد" : "Approval Timeline"}</span>
+          </div>
+          <div className="space-y-2 border-s-2 border-purple-200 ps-4">
+            {instance.approvalHistory.map((entry, idx) => {
+              const actionInfo = WORKFLOW_ACTION_LABELS[entry.action];
+              return (
+                <div
+                  key={`${entry.timestamp}-${idx}`}
+                  className="bg-white border border-slate-200 rounded-xl p-3 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-extrabold text-slate-900">
+                      {isAr ? entry.stepNameAr : entry.stepNameEn}{" "}
+                      <span className={`ms-1 ${actionInfo.colorClass}`}>
+                        • {isAr ? actionInfo.ar : actionInfo.en}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(entry.timestamp).toLocaleString(
+                        isAr ? "ar-SA" : "en-US",
+                      )}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    {isAr ? entry.actorNameAr : entry.actorNameEn}
+                  </div>
+                  {entry.comment && (
+                    <div className="text-[11px] bg-slate-50 border border-slate-100 rounded-lg p-2 text-slate-700">
+                      {entry.comment}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Decision / Action Controls */}
+        {(isCurrentApprover || canCancel || canResubmit) && (
+          <div className="border-t border-slate-200 pt-4 space-y-3">
+            {localError && (
+              <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {localError}
+              </div>
+            )}
+
+            {(isCurrentApprover || canCancel) && (
+              <div>
+                <label
+                  htmlFor="wf-detail-comment"
+                  className="block text-xs font-bold text-slate-700 mb-1"
+                >
+                  {isAr
+                    ? "ملاحظات القرار / السبب"
+                    : "Decision Comment / Reason"}
+                </label>
+                <textarea
+                  id="wf-detail-comment"
+                  rows={2}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder={
+                    isAr
+                      ? "أضف ملاحظة اختيارية (مطلوبة عند الرفض)"
+                      : "Optional comment (required on rejection)"
+                  }
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+            )}
+
+            {showReassign && isCurrentApprover && (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+                <div className="flex-1">
+                  <label
+                    htmlFor="wf-reassign-user"
+                    className="block text-xs font-bold text-amber-900 mb-1"
+                  >
+                    {isAr ? "إعادة إسناد المرحلة إلى" : "Reassign Step To"}
+                  </label>
+                  <select
+                    id="wf-reassign-user"
+                    value={reassignUserId}
+                    onChange={(e) => setReassignUserId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-xl"
+                  >
+                    <option value="">
+                      {isAr ? "-- اختر موظفاً --" : "-- Select User --"}
+                    </option>
+                    {activeUsers.map((u) => (
+                      <option key={u.userId} value={u.userId}>
+                        {isAr
+                          ? u.userNameAr || u.username
+                          : u.userNameEn || u.userNameAr || u.username}{" "}
+                        ({u.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleAction("REASSIGN")}
+                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer disabled:opacity-50"
+                >
+                  {isAr ? "تأكيد الإسناد" : "Confirm Reassign"}
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {isCurrentApprover && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleAction("APPROVE")}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{isAr ? "اعتماد" : "Approve"}</span>
+                    </button>
+
+                    {currentStep?.allowReturnForEdit && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleAction("RETURN")}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-sky-600 hover:bg-sky-700 text-white cursor-pointer disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>
+                          {isAr ? "إرجاع للتعديل" : "Return for Edit"}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleAction("REJECT")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>{isAr ? "رفض" : "Reject"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setShowReassign((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer disabled:opacity-50"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>{isAr ? "إعادة إسناد" : "Reassign"}</span>
+                    </button>
+                  </>
+                )}
+
+                {canResubmit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenResubmit(instance);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-sky-600 hover:bg-sky-700 text-white cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>
+                      {isAr ? "تعديل وإعادة إرسال" : "Edit & Resubmit"}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {canCancel && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleCancel}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 cursor-pointer disabled:opacity-50"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>{isAr ? "إلغاء الطلب" : "Cancel Request"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

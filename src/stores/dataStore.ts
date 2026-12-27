@@ -5,6 +5,8 @@ import {
   Region,
   Department,
   CustomRole,
+  ProcedureDefinition,
+  WorkflowInstance,
   RequestItem,
   RequestField,
   Assignment,
@@ -31,6 +33,12 @@ interface DataStore {
 
   roles: CustomRole[];
   setRoles: (roles: CustomRole[]) => void;
+
+  procedures: ProcedureDefinition[];
+  setProcedures: (procedures: ProcedureDefinition[]) => void;
+
+  workflowInstances: WorkflowInstance[];
+  setWorkflowInstances: (instances: WorkflowInstance[]) => void;
 
   requests: RequestItem[];
   setRequests: (requests: RequestItem[]) => void;
@@ -80,6 +88,12 @@ export const useDataStore = create<DataStore>((set) => ({
 
   roles: [],
   setRoles: (roles) => set({ roles }),
+
+  procedures: [],
+  setProcedures: (procedures) => set({ procedures }),
+
+  workflowInstances: [],
+  setWorkflowInstances: (workflowInstances) => set({ workflowInstances }),
 
   requests: [],
   setRequests: (requests) => set({ requests }),

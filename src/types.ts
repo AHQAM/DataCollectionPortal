@@ -46,6 +46,121 @@ export interface CustomRole {
   updatedAt?: string;
 }
 
+export type ProcedureStatus = "Draft" | "Published" | "Archived";
+
+export type ApproverType =
+  | "DIRECT_MANAGER"
+  | "DEPARTMENT_HEAD"
+  | "BRANCH_SUPERVISOR"
+  | "SPECIFIC_USER"
+  | "CUSTOM_ROLE";
+
+export interface ProcedureField {
+  fieldKey: string;
+  labelAr: string;
+  labelEn: string;
+  fieldType: string;
+  isRequired: boolean;
+  placeholderAr?: string;
+  placeholderEn?: string;
+  helpTextAr?: string;
+  helpTextEn?: string;
+  options?: FieldOption[];
+  sortOrder: number;
+}
+
+export interface ApprovalStepDefinition {
+  stepOrder: number;
+  nameAr: string;
+  nameEn: string;
+  approverType: ApproverType;
+  approverUserId?: string | null;
+  approverDepartmentId?: string | null;
+  approverRoleId?: string | null;
+  slaHours?: number | null;
+  allowReturnForEdit: boolean;
+  requireCommentOnReject: boolean;
+}
+
+export interface ProcedureVisibility {
+  departmentIds: string[];
+  branchIds: string[];
+  roleIds: string[];
+}
+
+export interface ProcedureDefinition {
+  procedureId: string;
+  code: string;
+  departmentId?: string | null;
+  category: string;
+  titleAr: string;
+  titleEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  status: ProcedureStatus;
+  schemaVersion: number;
+  fields: ProcedureField[];
+  approvalSteps: ApprovalStepDefinition[];
+  visibility?: ProcedureVisibility;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  publishedAt?: string | null;
+}
+
+export type WorkflowStatus =
+  "PendingApproval" | "ReturnedForEdit" | "Approved" | "Rejected" | "Cancelled";
+
+export type WorkflowActionType =
+  | "SUBMITTED"
+  | "APPROVED"
+  | "REJECTED"
+  | "RETURNED"
+  | "REASSIGNED"
+  | "RESUBMITTED"
+  | "CANCELLED";
+
+export interface ApprovalActionEntry {
+  stepIndex: number;
+  stepNameAr: string;
+  stepNameEn: string;
+  actorId: string;
+  actorNameAr: string;
+  actorNameEn: string;
+  action: WorkflowActionType;
+  comment?: string;
+  timestamp: string;
+}
+
+export interface WorkflowInstance {
+  instanceId: string;
+  referenceNo: string;
+  procedureId: string;
+  procedureCode: string;
+  procedureTitleAr: string;
+  procedureTitleEn: string;
+  procedureVersion: number;
+  departmentId?: string | null;
+  branchId?: string | null;
+  requesterId: string;
+  requesterNameAr: string;
+  requesterNameEn: string;
+  requesterDepartmentId?: string | null;
+  status: WorkflowStatus;
+  formData: Record<string, unknown>;
+  fieldsSnapshot: ProcedureField[];
+  approvalStepsSnapshot: ApprovalStepDefinition[];
+  currentStepIndex: number;
+  currentApproverIds: string[];
+  participantIds: string[];
+  slaDueAt?: string | null;
+  approvalHistory: ApprovalActionEntry[];
+  createdAt: string;
+  submittedAt: string;
+  completedAt?: string | null;
+  updatedAt?: string;
+}
+
 export interface UserPermissions {
   canManageUsers: boolean;
   canManageRequests: boolean;

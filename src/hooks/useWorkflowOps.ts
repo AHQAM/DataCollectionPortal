@@ -1,0 +1,188 @@
+import { workflowApi } from "../services";
+import {
+  ApprovalStepDefinition,
+  ProcedureField,
+  ProcedureVisibility,
+  WorkflowStatus,
+} from "../types";
+import { logAudit } from "../utils/audit";
+
+function extractError(err: unknown, fallback: string): string {
+  if (err && typeof err === "object") {
+    const e = err as { message?: string; details?: { message?: string } };
+    if (e.details?.message) return e.details.message;
+    if (e.message) return e.message;
+  }
+  return fallback;
+}
+
+export const useWorkflowOps = () => {
+  return {
+    saveProcedure: async (payload: {
+      procedureId?: string;
+      code: string;
+      departmentId?: string | null;
+      category?: string;
+      titleAr: string;
+      titleEn?: string;
+      descriptionAr?: string;
+      descriptionEn?: string;
+      fields: ProcedureField[];
+      approvalSteps: ApprovalStepDefinition[];
+      visibility?: ProcedureVisibility;
+    }): Promise<{
+      success: boolean;
+      procedureId?: string;
+      message?: string;
+    }> => {
+      try {
+        const res = await workflowApi.saveProcedure(payload);
+        logAudit(
+          payload.procedureId ? "PROCEDURE_UPDATED" : "PROCEDURE_CREATED",
+          "PROCEDURE",
+          res.procedureId,
+          { code: payload.code, version: res.schemaVersion },
+        );
+        return { success: true, procedureId: res.procedureId };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to save procedure."),
+        };
+      }
+    },
+
+    publishProcedure: async (
+      procedureId: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.publishProcedure(procedureId);
+        logAudit("PROCEDURE_PUBLISHED", "PROCEDURE", procedureId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to publish procedure."),
+        };
+      }
+    },
+
+    archiveProcedure: async (
+      procedureId: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.archiveProcedure(procedureId);
+        logAudit("PROCEDURE_ARCHIVED", "PROCEDURE", procedureId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to archive procedure."),
+        };
+      }
+    },
+
+    deleteProcedure: async (
+      procedureId: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.deleteProcedure(procedureId);
+        logAudit("PROCEDURE_DELETED", "PROCEDURE", procedureId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to delete procedure."),
+        };
+      }
+    },
+
+    submitWorkflowInstance: async (payload: {
+      procedureId: string;
+      formData: Record<string, unknown>;
+      comment?: string;
+    }): Promise<{
+      success: boolean;
+      instanceId?: string;
+      referenceNo?: string;
+      status?: WorkflowStatus;
+      message?: string;
+    }> => {
+      try {
+        const res = await workflowApi.submitWorkflowInstance(payload);
+        logAudit("WORKFLOW_SUBMITTED", "WORKFLOW", res.instanceId, {
+          procedureId: payload.procedureId,
+          referenceNo: res.referenceNo,
+        });
+        return {
+          success: true,
+          instanceId: res.instanceId,
+          referenceNo: res.referenceNo,
+          status: res.status,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to submit request."),
+        };
+      }
+    },
+
+    actOnWorkflowInstance: async (payload: {
+      instanceId: string;
+      action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
+      comment?: string;
+      targetApproverId?: string;
+    }): Promise<{
+      success: boolean;
+      status?: WorkflowStatus;
+      message?: string;
+    }> => {
+      try {
+        const res = await workflowApi.actOnWorkflowInstance(payload);
+        logAudit(`WORKFLOW_${payload.action}`, "WORKFLOW", payload.instanceId, {
+          status: res.status,
+        });
+        return { success: true, status: res.status };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to process approval action."),
+        };
+      }
+    },
+
+    resubmitWorkflowInstance: async (payload: {
+      instanceId: string;
+      formData: Record<string, unknown>;
+      comment?: string;
+    }): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.resubmitWorkflowInstance(payload);
+        logAudit("WORKFLOW_RESUBMITTED", "WORKFLOW", payload.instanceId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to resubmit request."),
+        };
+      }
+    },
+
+    cancelWorkflowInstance: async (
+      instanceId: string,
+      reason?: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.cancelWorkflowInstance(instanceId, reason);
+        logAudit("WORKFLOW_CANCELLED", "WORKFLOW", instanceId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to cancel request."),
+        };
+      }
+    },
+  };
+};

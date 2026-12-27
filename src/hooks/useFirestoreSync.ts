@@ -9,6 +9,8 @@ import {
   Region,
   Department,
   CustomRole,
+  ProcedureDefinition,
+  WorkflowInstance,
   RequestItem,
   RequestField,
   Assignment,
@@ -32,6 +34,10 @@ export const useFirestoreSync = () => {
   const setRegions = useDataStore((state) => state.setRegions);
   const setDepartments = useDataStore((state) => state.setDepartments);
   const setRoles = useDataStore((state) => state.setRoles);
+  const setProcedures = useDataStore((state) => state.setProcedures);
+  const setWorkflowInstances = useDataStore(
+    (state) => state.setWorkflowInstances,
+  );
   const setDeviceBindings = useDataStore((state) => state.setDeviceBindings);
   const setPasswordResetRequests = useDataStore(
     (state) => state.setPasswordResetRequests,
@@ -51,6 +57,8 @@ export const useFirestoreSync = () => {
       setPasswordResetRequests([]);
       setDepartments([]);
       setRoles([]);
+      setProcedures([]);
+      setWorkflowInstances([]);
       return;
     }
 
@@ -292,6 +300,60 @@ export const useFirestoreSync = () => {
       (error) => console.error("Error listening to roles:", error),
     );
 
+    const proceduresQuery = isAdmin
+      ? collection(db, "procedures")
+      : query(collection(db, "procedures"), where("status", "==", "Published"));
+
+    const unsubProcedures = onSnapshot(
+      proceduresQuery,
+      (snapshot) => {
+        const data: ProcedureDefinition[] = [];
+        snapshot.forEach((docSnap) =>
+          data.push(docSnap.data() as ProcedureDefinition),
+        );
+        setProcedures(data);
+      },
+      (error) => console.error("Error listening to procedures:", error),
+    );
+
+    const workflowCol = collection(db, "workflowInstances");
+    const workflowQueries = isAdmin
+      ? [workflowCol]
+      : [
+          query(workflowCol, where("requesterId", "==", currentUser.userId)),
+          query(
+            workflowCol,
+            where("participantIds", "array-contains", currentUser.userId),
+          ),
+        ];
+
+    const workflowSnapshots = new Map<number, WorkflowInstance[]>();
+    const unsubWorkflows = workflowQueries.map((wfQuery, idx) =>
+      onSnapshot(
+        wfQuery,
+        (snapshot) => {
+          const list: WorkflowInstance[] = [];
+          snapshot.forEach((docSnap) =>
+            list.push(docSnap.data() as WorkflowInstance),
+          );
+          workflowSnapshots.set(idx, list);
+          const merged = new Map<string, WorkflowInstance>();
+          workflowSnapshots.forEach((items) =>
+            items.forEach((inst) => merged.set(inst.instanceId, inst)),
+          );
+          setWorkflowInstances(
+            Array.from(merged.values()).sort(
+              (a, b) =>
+                new Date(b.submittedAt || b.createdAt).getTime() -
+                new Date(a.submittedAt || a.createdAt).getTime(),
+            ),
+          );
+        },
+        (error) =>
+          console.error("Error listening to workflowInstances:", error),
+      ),
+    );
+
     const unsubDeviceBindings = isAdmin
       ? onSnapshot(
           collection(db, "deviceBindings"),
@@ -333,6 +395,8 @@ export const useFirestoreSync = () => {
       unsubRegions();
       unsubDepartments();
       unsubRoles();
+      unsubProcedures();
+      unsubWorkflows.forEach((unsub) => unsub());
       unsubDeviceBindings();
       unsubPasswordResets();
     };
@@ -345,11 +409,13 @@ export const useFirestoreSync = () => {
     setFields,
     setNotifications,
     setPasswordResetRequests,
+    setProcedures,
     setRecordResponses,
     setRecords,
     setRegions,
     setRequests,
     setRoles,
     setUsers,
+    setWorkflowInstances,
   ]);
 };
