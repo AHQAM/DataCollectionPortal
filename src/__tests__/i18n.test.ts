@@ -8,7 +8,7 @@ describe("i18n Internationalization Subsystem", () => {
 
   it("resolves Arabic translation keys correctly", async () => {
     await i18n.changeLanguage("ar");
-    expect(i18n.t("common.appTitle")).toBe("بوابة جمع البيانات الميدانية");
+    expect(i18n.t("common.appTitle")).toBe("بوابة الأعمال والعمليات الداخلية");
     expect(i18n.t("nav.dashboard")).toBe("لوحة القيادة");
     expect(i18n.t("auth.login")).toBe("تسجيل الدخول");
     expect(i18n.t("status.completed")).toBe("مكتمل");
@@ -18,7 +18,7 @@ describe("i18n Internationalization Subsystem", () => {
   it("switches to English and resolves English translation keys correctly", async () => {
     await i18n.changeLanguage("en");
     expect(i18n.language).toBe("en");
-    expect(i18n.t("common.appTitle")).toBe("Field Data Collection Portal");
+    expect(i18n.t("common.appTitle")).toBe("Company Operations & BI Portal");
     expect(i18n.t("nav.dashboard")).toBe("Dashboard");
     expect(i18n.t("auth.login")).toBe("Sign In");
     expect(i18n.t("status.completed")).toBe("Completed");

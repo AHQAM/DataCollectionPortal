@@ -87,13 +87,11 @@ describe("AdminDashboard Screen", () => {
     expect(screen.getByText("لوحة القيادة المركزية")).toBeInTheDocument();
 
     // KPIs
-    expect(screen.getByText("الطلبات النشطة")).toBeInTheDocument();
-    expect(screen.getByText("نسبة الإنجاز الكلية")).toBeInTheDocument();
+    expect(screen.getByText("الحملات الميدانية النشطة")).toBeInTheDocument();
+    expect(screen.getByText("نسبة الإنجاز الميداني")).toBeInTheDocument();
 
     // Branch Progress
-    expect(
-      screen.getByText("نسبة الإنجاز وتوزيع السجلات حسب الفرع"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("التغطية والأداء حسب الفرع")).toBeInTheDocument();
     expect(screen.getByText("فرع الرياض")).toBeInTheDocument();
 
     // Campaigns
@@ -117,7 +115,9 @@ describe("AdminDashboard Screen", () => {
     render(<AdminDashboard onNavigate={onNavigate} />);
 
     expect(screen.getByText("Executive Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("Completion by Branch")).toBeInTheDocument();
+    expect(
+      screen.getByText("Branch Coverage & Performance"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Current Campaigns")).toBeInTheDocument();
     expect(screen.getByText("Recent Field Audit Activity")).toBeInTheDocument();
   });

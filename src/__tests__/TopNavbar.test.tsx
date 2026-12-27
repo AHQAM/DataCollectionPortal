@@ -71,14 +71,14 @@ describe("TopNavbar Component", () => {
   it("renders navbar header and switches language", () => {
     render(<TopNavbar />);
 
-    expect(screen.getByText("بوابة جمع البيانات الميدانية")).toBeDefined();
+    expect(screen.getByText("بوابة الأعمال والعمليات الداخلية")).toBeDefined();
 
     // Toggle language
     const langBtn = screen.getByText("English");
     fireEvent.click(langBtn);
 
     expect(useUIStore.getState().lang).toBe("en");
-    expect(screen.getByText("Field Data Collection Portal")).toBeDefined();
+    expect(screen.getByText("Company Operations & BI Portal")).toBeDefined();
   });
 
   it("shows QA Quick Role Switcher for Admin user and switches user", () => {

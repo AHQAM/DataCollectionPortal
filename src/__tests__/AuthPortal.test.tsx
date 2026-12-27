@@ -13,7 +13,7 @@ describe("AuthPortal Component", () => {
   it("renders login form elements in Arabic and toggles language", () => {
     render(<AuthPortal />);
 
-    expect(screen.getByText("بوابة جمع البيانات الميدانية")).toBeDefined();
+    expect(screen.getByText("بوابة الأعمال والعمليات الداخلية")).toBeDefined();
     expect(screen.getByText("البريد الإلكتروني")).toBeDefined();
     expect(screen.getByText("كلمة المرور")).toBeDefined();
 
@@ -22,14 +22,16 @@ describe("AuthPortal Component", () => {
     fireEvent.click(langBtn);
 
     expect(useUIStore.getState().lang).toBe("en");
-    expect(screen.getByText("Field Data Collection Portal")).toBeDefined();
+    expect(screen.getByText("Company Operations & BI Portal")).toBeDefined();
     expect(screen.getByText("Email Address")).toBeDefined();
   });
 
   it("shows error if email or password are empty upon submit", async () => {
     render(<AuthPortal />);
 
-    const form = screen.getByText("تسجيل الدخول").closest("form")!;
+    const form = screen
+      .getByRole("button", { name: "تسجيل الدخول" })
+      .closest("form")!;
     fireEvent.submit(form);
 
     expect(screen.getByText("يرجى إدخال البريد الإلكتروني")).toBeDefined();
@@ -52,7 +54,7 @@ describe("AuthPortal Component", () => {
     fireEvent.change(emailInput, { target: { value: "admin@test.com" } });
     fireEvent.change(passwordInput, { target: { value: "wrongpass" } });
 
-    const submitBtn = screen.getByText("تسجيل الدخول");
+    const submitBtn = screen.getByRole("button", { name: "تسجيل الدخول" });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -77,7 +79,7 @@ describe("AuthPortal Component", () => {
     fireEvent.change(emailInput, { target: { value: "admin@al-naqeeb.com" } });
     fireEvent.change(passwordInput, { target: { value: "correctpass" } });
 
-    const submitBtn = screen.getByText("تسجيل الدخول");
+    const submitBtn = screen.getByRole("button", { name: "تسجيل الدخول" });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {

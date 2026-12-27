@@ -49,12 +49,12 @@ export default defineConfig(({ command, mode }) => {
         includeAssets: ["favicon.ico", "apple-touch-icon.png", "icon.svg"],
         manifest: {
           id: "/",
-          name: "منصة جمع البيانات الميدانية | Field Data Collection Hub",
-          short_name: "جمع البيانات",
+          name: "بوابة الأعمال والعمليات الداخلية | Company Operations & BI Portal",
+          short_name: "بوابة الأعمال",
           description:
-            "تطبيق جمع البيانات الميدانية واستطلاع السجلات والجهات المستهدفة وتعبئة النماذج",
-          theme_color: "#3b0764",
-          background_color: "#f8fafc",
+            "منصة الشركة الموحدة للإجراءات الداخلية، سلاسل الاعتماد، التعميمات والسياسات، وذكاء الأعمال",
+          theme_color: "#4f46e5",
+          background_color: "#f7f8fa",
           display: "standalone",
           orientation: "portrait",
           start_url: "/",
@@ -84,6 +84,8 @@ export default defineConfig(({ command, mode }) => {
           ],
         },
         workbox: {
+          clientsClaim: true,
+          skipWaiting: true,
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
           runtimeCaching: [
             {

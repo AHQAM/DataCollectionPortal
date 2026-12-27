@@ -143,8 +143,13 @@ export const AdminLayout: React.FC = () => {
         setCommandOpen((prev) => !prev);
       }
     };
+    const onOpenPalette = () => setCommandOpen(true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("portal:open-command-palette", onOpenPalette);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("portal:open-command-palette", onOpenPalette);
+    };
   }, []);
 
   const resolveLabel = (item: PortalNavItem): string => {
@@ -210,11 +215,11 @@ export const AdminLayout: React.FC = () => {
     const toneClass =
       itemId === "workflows"
         ? isActive
-          ? "bg-white text-purple-900"
-          : "bg-amber-500 text-white"
+          ? "bg-indigo-600 text-white"
+          : "bg-amber-100 text-amber-800 border border-amber-200"
         : isActive
-          ? "bg-white text-purple-900"
-          : "bg-rose-500 text-white";
+          ? "bg-indigo-600 text-white"
+          : "bg-rose-100 text-rose-800 border border-rose-200";
     return (
       <span
         className={`${
@@ -297,7 +302,7 @@ export const AdminLayout: React.FC = () => {
   const BreadcrumbChevron = isAr ? ChevronLeft : ChevronRight;
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] bg-slate-100/80 text-slate-900 relative">
+    <div className="flex min-h-[calc(100vh-4rem)] bg-[#f7f8fa] text-slate-900 relative">
       {/* Mobile Drawer */}
       {isSidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
@@ -347,15 +352,15 @@ export const AdminLayout: React.FC = () => {
                               setCurrentModule(item.id);
                               setIsSidebarOpen(false);
                             }}
-                            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all text-start cursor-pointer ${
                               isActive
-                                ? "bg-purple-900 text-white shadow-xs font-extrabold"
-                                : "text-slate-600 hover:bg-slate-100 hover:text-purple-950"
+                                ? "bg-indigo-50 text-indigo-700 font-bold border-s-2 border-indigo-600"
+                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                             }`}
                           >
                             <Icon
                               className={`w-4 h-4 shrink-0 ${
-                                isActive ? "text-white" : "text-slate-400"
+                                isActive ? "text-indigo-600" : "text-slate-400"
                               }`}
                             />
                             <span className="truncate flex-1">
@@ -504,16 +509,16 @@ export const AdminLayout: React.FC = () => {
                       className={`relative w-full flex items-center ${
                         isSidebarCollapsed
                           ? "justify-center px-2 py-2.5"
-                          : "gap-3 px-3 py-2"
-                      } rounded-xl text-xs font-bold transition-all text-start cursor-pointer ${
+                          : "gap-3 px-3 py-2.5"
+                      } rounded-xl text-[13px] font-semibold transition-all text-start cursor-pointer ${
                         isActive
-                          ? "bg-purple-900 text-white shadow-xs font-extrabold"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-purple-950"
+                          ? "bg-indigo-50 text-indigo-700 font-bold border-s-2 border-indigo-600"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                       }`}
                     >
                       <Icon
                         className={`w-4 h-4 shrink-0 ${
-                          isActive ? "text-white" : "text-slate-400"
+                          isActive ? "text-indigo-600" : "text-slate-400"
                         }`}
                       />
                       {!isSidebarCollapsed && (
@@ -573,75 +578,72 @@ export const AdminLayout: React.FC = () => {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-7 overflow-y-auto space-y-5">
-        {/* Universal Workspace Context & Breadcrumb Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setIsSidebarOpen(true)}
-              className="lg:hidden inline-flex items-center gap-1.5 text-xs font-bold text-purple-900 bg-purple-50 hover:bg-purple-100 px-2.5 py-1.5 rounded-lg border border-purple-200 transition-colors cursor-pointer"
-            >
-              <Menu className="w-4 h-4 text-purple-700" />
-              <span>{t("nav.adminMenu", { lng: lang })}</span>
-            </button>
-
-            <div className="flex items-center gap-1.5 text-xs min-w-0">
-              {activeSectionMeta && (
-                <>
-                  <span className="hidden sm:inline font-bold text-slate-400 truncate">
-                    {isAr
-                      ? activeSectionMeta.labelAr
-                      : activeSectionMeta.labelEn}
-                  </span>
-                  <BreadcrumbChevron className="hidden sm:inline w-3.5 h-3.5 text-slate-300 shrink-0" />
-                </>
-              )}
-              <span className="font-extrabold text-purple-950 truncate">
-                {activeNavItem ? resolveLabel(activeNavItem) : currentModule}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {pendingApprovalCount > 0 && currentModule !== "workflows" && (
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <div className="max-w-[1440px] mx-auto space-y-6">
+          {/* Universal Workspace Context & Breadcrumb Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={() => setCurrentModule("workflows")}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-extrabold cursor-pointer"
+                onClick={() => setIsSidebarOpen(true)}
+                className="lg:hidden inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg border border-indigo-200 transition-colors cursor-pointer"
               >
-                <span>
-                  {isAr
-                    ? `${pendingApprovalCount} اعتماد معلق`
-                    : `${pendingApprovalCount} Pending`}
-                </span>
+                <Menu className="w-4 h-4 text-indigo-600" />
+                <span>{t("nav.adminMenu", { lng: lang })}</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-200 text-[11px] font-bold text-slate-600 transition-colors cursor-pointer"
-            >
-              <Search className="w-3.5 h-3.5 text-purple-700" />
-              <span className="hidden sm:inline">
-                {isAr ? "انتقال سريع" : "Quick Jump"}
-              </span>
-              <kbd className="px-1 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500">
-                Ctrl K
-              </kbd>
-            </button>
-          </div>
-        </div>
 
-        <React.Suspense
-          fallback={
-            <div className="flex items-center justify-center p-12 text-sm text-slate-500 font-bold">
-              {t("common.loading", { lng: lang })}
+              <div className="flex items-center gap-1.5 text-xs min-w-0">
+                {activeSectionMeta && (
+                  <>
+                    <span className="hidden sm:inline font-semibold text-slate-400 truncate">
+                      {isAr
+                        ? activeSectionMeta.labelAr
+                        : activeSectionMeta.labelEn}
+                    </span>
+                    <BreadcrumbChevron className="hidden sm:inline w-3.5 h-3.5 text-slate-300 shrink-0" />
+                  </>
+                )}
+                <span className="font-bold text-slate-900 truncate">
+                  {activeNavItem ? resolveLabel(activeNavItem) : currentModule}
+                </span>
+              </div>
             </div>
-          }
-        >
-          {renderModuleContent()}
-        </React.Suspense>
+
+            <div className="flex items-center gap-2">
+              {pendingApprovalCount > 0 && currentModule !== "workflows" && (
+                <button
+                  type="button"
+                  onClick={() => setCurrentModule("workflows")}
+                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold cursor-pointer"
+                >
+                  <span>
+                    {isAr
+                      ? `${pendingApprovalCount} اعتماد معلق`
+                      : `${pendingApprovalCount} Pending`}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-[11px] font-bold text-slate-600 transition-colors cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{isAr ? "بحث" : "Search"}</span>
+              </button>
+            </div>
+          </div>
+
+          <React.Suspense
+            fallback={
+              <div className="flex items-center justify-center p-12 text-sm text-slate-500 font-bold">
+                {t("common.loading", { lng: lang })}
+              </div>
+            }
+          >
+            {renderModuleContent()}
+          </React.Suspense>
+        </div>
       </main>
 
       {/* User Profile Modal */}

@@ -15,6 +15,7 @@ import {
   User,
   CheckCheck,
   Layers,
+  Search,
 } from "lucide-react";
 
 export const TopNavbar: React.FC = () => {
@@ -40,7 +41,6 @@ export const TopNavbar: React.FC = () => {
   const roleMenuRef = useRef<HTMLDivElement>(null);
   const notifMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close menus when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node;
@@ -89,44 +89,68 @@ export const TopNavbar: React.FC = () => {
   const isAdminOrSupervisor =
     currentUser?.role === "ADMIN" || currentUser?.role === "SUPERVISOR";
 
+  const triggerGlobalSearch = () => {
+    window.dispatchEvent(new CustomEvent("portal:open-command-palette"));
+  };
+
   return (
-    <header className="sticky top-0 z-40 bg-gradient-to-r from-[#240633] via-[#2d0a3d] to-[#3b0d54] text-white shadow-md border-b border-purple-900/60">
-      <div className="w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md text-slate-900 border-b border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <div className="w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
         {/* Brand & Identity */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500/80 to-indigo-600/80 border border-purple-300/30 flex items-center justify-center text-white shadow-inner shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-700 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 shrink-0">
             <Layers className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="font-extrabold text-sm sm:text-base leading-tight tracking-wide truncate">
+            <div className="font-extrabold text-sm sm:text-[15px] leading-tight tracking-tight text-slate-900 truncate">
               <span>{t("common.appTitle", { lng: lang })}</span>
             </div>
-            <div className="hidden sm:block text-[10px] font-semibold text-purple-200/80 truncate">
+            <div className="hidden sm:block text-[11px] font-medium text-slate-500 truncate">
               {lang === "ar"
-                ? "بوابة العمليات الداخلية • الاعتمادات • ذكاء الأعمال"
-                : "Internal Operations • Approvals • Merchandising BI"}
+                ? "الإجراءات الداخلية • سلاسل الاعتماد • ذكاء الأعمال"
+                : "Internal Procedures • Approvals • Merchandising BI"}
             </div>
           </div>
         </div>
 
-        {/* App Title Area */}
+        {/* Center Global Search Bar (when authenticated) */}
+        {currentUser && (
+          <button
+            type="button"
+            onClick={triggerGlobalSearch}
+            className="hidden md:flex items-center justify-between gap-3 w-full max-w-md h-9 px-3.5 rounded-xl bg-slate-100/80 hover:bg-slate-100 border border-slate-200/80 hover:border-indigo-300 text-xs text-slate-500 transition-all cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate font-medium">
+                {lang === "ar"
+                  ? "ابحث في الإجراءات، الطلبات، التعميمات، تقارير BI..."
+                  : "Search procedures, requests, policies, BI reports..."}
+              </span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-mono font-bold text-slate-500 shrink-0">
+              Ctrl K
+            </kbd>
+          </button>
+        )}
 
-        {/* Right Controls: Connectivity, Share Link, Lang, User */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Utility Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Language Switcher */}
           <button
+            type="button"
             onClick={() => {
               setLang(lang === "ar" ? "en" : "ar");
               closeAllMenus();
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-900/60 hover:bg-purple-800/80 border border-purple-700/50 text-purple-200 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-bold bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 transition-colors cursor-pointer"
           >
-            <Globe className="w-3.5 h-3.5" />
+            <Globe className="w-3.5 h-3.5 text-indigo-600" />
             <span>{t("common.langToggle", { lng: lang })}</span>
           </button>
 
           {/* PWA Install Button */}
-          <div className="hidden sm:block">
+          <div className="hidden xl:block">
             <PWAInstallBanner variant="button" />
           </div>
 
@@ -134,15 +158,16 @@ export const TopNavbar: React.FC = () => {
           {currentUser?.role === "ADMIN" && (
             <div className="relative" ref={roleMenuRef}>
               <button
+                type="button"
                 onClick={() => {
                   setShowRoleMenu((prev) => !prev);
                   setShowNotifMenu(false);
                 }}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-800/60 hover:bg-purple-700/70 border border-purple-600/50 text-white transition-all cursor-pointer"
+                className="flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-800 transition-colors cursor-pointer"
                 title={t("topNavbar.qaSwitcher", { lng: lang })}
               >
-                <UserCheck className="w-3.5 h-3.5 text-purple-300" />
-                <span className="hidden md:inline font-bold">
+                <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="hidden lg:inline">
                   {t("roles.admin", { lng: lang })}
                 </span>
               </button>
@@ -151,11 +176,11 @@ export const TopNavbar: React.FC = () => {
                 <div
                   className={`absolute ${
                     dir === "rtl" ? "left-0" : "right-0"
-                  } mt-2 w-72 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 py-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-150`}
+                  } mt-2 w-72 bg-white text-slate-800 rounded-2xl shadow-xl border border-slate-200 py-2 z-50 text-xs`}
                 >
-                  <div className="px-3 py-1.5 font-bold text-slate-500 border-b border-slate-100 flex items-center justify-between">
+                  <div className="px-3.5 py-2 font-bold text-slate-500 border-b border-slate-100 flex items-center justify-between">
                     <span>{t("topNavbar.qaModalTitle", { lng: lang })}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded">
+                    <span className="text-[10px] px-1.5 py-0.5 bg-indigo-50 text-indigo-700 rounded-md font-bold">
                       QA Tools
                     </span>
                   </div>
@@ -166,22 +191,23 @@ export const TopNavbar: React.FC = () => {
                       return (
                         <button
                           key={u.userId}
+                          type="button"
                           onClick={() => {
                             quickSwitchUser(u.userId);
                             setShowRoleMenu(false);
                           }}
-                          className={`w-full text-start px-3 py-2.5 hover:bg-purple-50 flex items-center justify-between transition-colors cursor-pointer ${
-                            isSelected ? "bg-purple-100/70 font-bold" : ""
+                          className={`w-full text-start px-3.5 py-2.5 hover:bg-slate-50 flex items-center justify-between transition-colors cursor-pointer ${
+                            isSelected ? "bg-indigo-50/70 font-bold" : ""
                           }`}
                         >
                           <div className="min-w-0 flex-1 me-2">
                             <div className="font-bold text-slate-800 flex items-center gap-1.5 truncate">
                               {u.role === "ADMIN" ? (
-                                <Shield className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+                                <Shield className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                               ) : u.role === "SUPERVISOR" ? (
-                                <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                <UserCheck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                               ) : (
-                                <Smartphone className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                                <Smartphone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                               )}
                               <span className="truncate">
                                 {lang === "ar"
@@ -221,11 +247,11 @@ export const TopNavbar: React.FC = () => {
                             );
                             return (
                               <span
-                                className={`text-[10px] px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                                className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0 ${
                                   u.role === "ADMIN"
-                                    ? "bg-purple-200 text-purple-900"
+                                    ? "bg-indigo-100 text-indigo-800"
                                     : u.role === "SUPERVISOR"
-                                      ? "bg-blue-100 text-blue-800"
+                                      ? "bg-sky-100 text-sky-800"
                                       : isLocked
                                         ? "bg-rose-100 text-rose-800"
                                         : u.mustChangePassword
@@ -250,30 +276,32 @@ export const TopNavbar: React.FC = () => {
             </div>
           )}
 
-          {/* Broadcast Notification Button - ADMIN & SUPERVISOR */}
+          {/* Broadcast Notification Button */}
           {isAdminOrSupervisor && (
             <button
+              type="button"
               onClick={() => setShowBroadcastModal(true)}
-              className="p-2 rounded-lg bg-purple-900/60 hover:bg-purple-800/80 border border-purple-700/50 text-amber-300 hover:text-amber-200 transition-all cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-700 flex items-center justify-center transition-colors cursor-pointer"
               title={t("topNavbar.broadcast", { lng: lang })}
             >
               <Radio className="w-4 h-4" />
             </button>
           )}
 
-          {/* Notifications Icon with unread badge */}
+          {/* Notifications Bell */}
           {currentUser && (
             <div className="relative" ref={notifMenuRef}>
               <button
+                type="button"
                 onClick={() => {
                   setShowNotifMenu((prev) => !prev);
                   setShowRoleMenu(false);
                 }}
-                className="p-2 rounded-lg bg-purple-900/60 hover:bg-purple-800/80 border border-purple-700/50 text-purple-200 relative transition-all cursor-pointer"
+                className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center relative transition-colors cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center border-2 border-purple-950">
+                  <span className="absolute -top-1 -end-1 bg-rose-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center ring-2 ring-white tabular-nums">
                     {unreadCount}
                   </span>
                 )}
@@ -283,23 +311,24 @@ export const TopNavbar: React.FC = () => {
                 <div
                   className={`absolute ${
                     dir === "rtl" ? "left-0" : "right-0"
-                  } mt-2 w-80 sm:w-88 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 p-3 z-50 text-xs animate-in fade-in zoom-in-95 duration-150`}
+                  } mt-2 w-80 sm:w-96 bg-white text-slate-800 rounded-2xl shadow-xl border border-slate-200 p-3 z-50 text-xs`}
                 >
-                  <div className="font-bold text-sm text-slate-800 pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div className="font-bold text-sm text-slate-900 pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span>{t("topNavbar.notifications", { lng: lang })}</span>
                       {unreadCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
                           {unreadCount} {lang === "ar" ? "جديد" : "new"}
                         </span>
                       )}
                     </div>
                     {unreadCount > 0 && (
                       <button
+                        type="button"
                         onClick={() =>
                           markAllNotificationsAsRead(currentUser?.userId)
                         }
-                        className="text-[11px] text-purple-600 hover:text-purple-800 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold hover:underline flex items-center gap-1 cursor-pointer"
                         title={
                           lang === "ar"
                             ? "تحديد الكل كمقروء"
@@ -344,9 +373,9 @@ export const TopNavbar: React.FC = () => {
                             }}
                             role={isUnread ? "button" : undefined}
                             tabIndex={isUnread ? 0 : undefined}
-                            className={`p-2.5 rounded-lg transition-colors cursor-pointer ${
+                            className={`p-2.5 rounded-xl transition-colors cursor-pointer ${
                               isUnread
-                                ? "bg-purple-50/70 hover:bg-purple-100/70 border-s-2 border-purple-600"
+                                ? "bg-indigo-50/60 hover:bg-indigo-50 border-s-2 border-indigo-600"
                                 : "hover:bg-slate-50"
                             }`}
                           >
@@ -361,7 +390,7 @@ export const TopNavbar: React.FC = () => {
                                 {lang === "ar" ? notif.titleAr : notif.titleEn}
                               </div>
                               {isUnread && (
-                                <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0 mt-1" />
+                                <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0 mt-1" />
                               )}
                             </div>
                             <div className="text-slate-600 text-[11px] mt-0.5 line-clamp-2">
@@ -381,13 +410,14 @@ export const TopNavbar: React.FC = () => {
                               </span>
                               {isUnread && (
                                 <button
+                                  type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     markNotificationAsRead(
                                       notif.notificationId,
                                     );
                                   }}
-                                  className="text-[10px] text-purple-600 hover:text-purple-800 font-bold hover:underline"
+                                  className="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold hover:underline"
                                 >
                                   {lang === "ar" ? "تحديد كمقروء" : "Mark read"}
                                 </button>
@@ -406,11 +436,12 @@ export const TopNavbar: React.FC = () => {
           {/* User Profile Button */}
           {currentUser && (
             <button
+              type="button"
               onClick={() => {
                 setShowProfileModal(true);
                 closeAllMenus();
               }}
-              className="p-2 rounded-lg bg-purple-900/60 hover:bg-purple-800/80 border border-purple-700/50 text-purple-200 hover:text-white transition-all cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
               title={
                 lang === "ar"
                   ? "الملف الشخصي والأمان"
@@ -421,11 +452,12 @@ export const TopNavbar: React.FC = () => {
             </button>
           )}
 
-          {/* Logout if user is logged in */}
+          {/* Logout */}
           {currentUser && (
             <button
+              type="button"
               onClick={logout}
-              className="p-2 rounded-lg bg-purple-900/60 hover:bg-rose-800/80 border border-purple-700/50 text-purple-200 hover:text-white transition-all cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-700 flex items-center justify-center transition-colors cursor-pointer"
               title={t("topNavbar.logout", { lng: lang })}
             >
               <LogOut className="w-4 h-4" />
@@ -434,13 +466,11 @@ export const TopNavbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Broadcast Push Notification Modal */}
       <BroadcastNotificationModal
         isOpen={showBroadcastModal}
         onClose={() => setShowBroadcastModal(false)}
       />
 
-      {/* User Profile Modal */}
       <UserProfileModal
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}

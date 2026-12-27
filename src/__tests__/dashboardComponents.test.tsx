@@ -51,10 +51,10 @@ describe("Dashboard Modular Components", () => {
         />,
       );
 
-      expect(screen.getByText("الطلبات النشطة")).toBeInTheDocument();
+      expect(screen.getByText("الحملات الميدانية النشطة")).toBeInTheDocument();
       expect(screen.getByText("5")).toBeInTheDocument();
       expect(screen.getAllByText("2").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText("نسبة الإنجاز الكلية")).toBeInTheDocument();
+      expect(screen.getByText("نسبة الإنجاز الميداني")).toBeInTheDocument();
       expect(screen.getByText("75%")).toBeInTheDocument();
       expect(screen.getByText("إجمالي السجلات")).toBeInTheDocument();
       expect(screen.getByText("100")).toBeInTheDocument();
@@ -78,10 +78,10 @@ describe("Dashboard Modular Components", () => {
         />,
       );
 
-      expect(screen.getByText("Active Campaigns")).toBeInTheDocument();
-      expect(screen.getByText("Overall Completion")).toBeInTheDocument();
-      expect(screen.getByText("Total Records")).toBeInTheDocument();
-      expect(screen.getByText("Security & Access")).toBeInTheDocument();
+      expect(screen.getByText("Active Field Campaigns")).toBeInTheDocument();
+      expect(screen.getByText("Field Completion Rate")).toBeInTheDocument();
+      expect(screen.getByText("Total Field Records")).toBeInTheDocument();
+      expect(screen.getByText("Workforce & Access")).toBeInTheDocument();
       expect(screen.queryByText(/locked/i)).not.toBeInTheDocument();
     });
   });
@@ -93,13 +93,13 @@ describe("Dashboard Modular Components", () => {
 
       expect(screen.getByText("لوحة القيادة المركزية")).toBeInTheDocument();
       expect(
-        screen.getByText("بوابة جمع البيانات الميدانية"),
+        screen.getByText("بوابة الأعمال والعمليات الداخلية"),
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByText("إدارة الفروع والمناطق"));
       expect(onNavigate).toHaveBeenCalledWith("branches");
 
-      fireEvent.click(screen.getByText("إنشاء طلب جديد"));
+      fireEvent.click(screen.getByText("إنشاء حملة / طلب"));
       expect(onNavigate).toHaveBeenCalledWith("requests");
 
       fireEvent.click(screen.getByText("إعدادات النظام وقاعدة البيانات"));
@@ -112,10 +112,10 @@ describe("Dashboard Modular Components", () => {
 
       expect(screen.getByText("Executive Dashboard")).toBeInTheDocument();
       expect(
-        screen.getByText("Dynamic Data Collection Portal"),
+        screen.getByText("Company Operations & BI Portal"),
       ).toBeInTheDocument();
-      expect(screen.getByText("Branches & Zones")).toBeInTheDocument();
-      expect(screen.getByText("New Request")).toBeInTheDocument();
+      expect(screen.getByText("Branches & Regions")).toBeInTheDocument();
+      expect(screen.getByText("New Campaign")).toBeInTheDocument();
     });
   });
 });
