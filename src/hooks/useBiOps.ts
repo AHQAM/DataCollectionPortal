@@ -65,5 +65,42 @@ export const useBiOps = () => {
         };
       }
     },
+
+    exportBiDataset: async (payload: {
+      dataset: "FIELD_RECORDS" | "WORKFLOW_INSTANCES" | "ANALYTICS_SNAPSHOTS";
+      format: "NDJSON" | "CSV";
+      dateRangeDays?: number;
+      departmentId?: string | null;
+      branchId?: string | null;
+    }): Promise<{
+      success: boolean;
+      fileName?: string;
+      mimeType?: string;
+      rowCount?: number;
+      content?: string;
+      bigQuerySchema?: Array<{ name: string; type: string; mode: string }>;
+      message?: string;
+    }> => {
+      try {
+        const res = await biApi.exportBiDataset(payload);
+        logAudit("BI_DATASET_EXPORTED", "BI_CONNECTOR", payload.dataset, {
+          format: payload.format,
+          rowCount: res.rowCount,
+        });
+        return {
+          success: true,
+          fileName: res.fileName,
+          mimeType: res.mimeType,
+          rowCount: res.rowCount,
+          content: res.content,
+          bigQuerySchema: res.bigQuerySchema,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to export BI dataset."),
+        };
+      }
+    },
   };
 };

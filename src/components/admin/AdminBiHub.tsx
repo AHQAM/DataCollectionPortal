@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   Download,
   TrendingUp,
+  Database,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { BiReportVisibility, SavedBiReport } from "../../types";
@@ -31,8 +32,9 @@ import { BiDynamicPivotTab, PivotConfigState } from "./bi/BiDynamicPivotTab";
 import { BiPhotoAuditTab } from "./bi/BiPhotoAuditTab";
 import { BiSavedReportsTab } from "./bi/BiSavedReportsTab";
 import { SaveBiReportModal } from "./bi/SaveBiReportModal";
+import { BiConnectorTab } from "./bi/BiConnectorTab";
 
-type BiActiveTab = "overview" | "pivot" | "photos" | "saved";
+type BiActiveTab = "overview" | "pivot" | "photos" | "saved" | "connector";
 
 export const AdminBiHub: React.FC = () => {
   const {
@@ -53,6 +55,7 @@ export const AdminBiHub: React.FC = () => {
     saveBiReport,
     deleteBiReport,
     rebuildAnalyticsSnapshot,
+    exportBiDataset,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -549,6 +552,21 @@ export const AdminBiHub: React.FC = () => {
             </span>
           )}
         </button>
+
+        {effectivePerms.canExportReports && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("connector")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+              activeTab === "connector"
+                ? "bg-purple-900 text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>{isAr ? "موصل BigQuery / Power BI" : "BI Connector"}</span>
+          </button>
+        )}
       </div>
 
       {/* Tab Content */}
@@ -601,6 +619,16 @@ export const AdminBiHub: React.FC = () => {
           isAdmin={isAdmin}
           onLoadReport={handleLoadSavedReport}
           onDeleteReport={handleDeleteSavedReport}
+        />
+      )}
+
+      {activeTab === "connector" && effectivePerms.canExportReports && (
+        <BiConnectorTab
+          lang={lang}
+          dateRangeDays={filters.dateRangeDays}
+          departmentId={filters.departmentId}
+          branchId={filters.branchId}
+          onExportDataset={exportBiDataset}
         />
       )}
 

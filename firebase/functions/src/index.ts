@@ -119,3 +119,7 @@ export {
   deleteBiReport,
   rebuildAnalyticsSnapshot,
 } from "./biManagement";
+export {
+  rebuildAnalyticsSnapshotScheduled,
+  exportBiDataset,
+} from "./biConnector";

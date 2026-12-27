@@ -69,4 +69,37 @@ export const biApi = {
     const res = await fn({});
     return res.data;
   },
+
+  exportBiDataset: async (payload: {
+    dataset: "FIELD_RECORDS" | "WORKFLOW_INSTANCES" | "ANALYTICS_SNAPSHOTS";
+    format: "NDJSON" | "CSV";
+    dateRangeDays?: number;
+    departmentId?: string | null;
+    branchId?: string | null;
+  }): Promise<{
+    success: boolean;
+    dataset: string;
+    format: string;
+    fileName: string;
+    mimeType: string;
+    rowCount: number;
+    content: string;
+    bigQuerySchema: Array<{ name: string; type: string; mode: string }>;
+  }> => {
+    const fn = httpsCallable<
+      typeof payload,
+      {
+        success: boolean;
+        dataset: string;
+        format: string;
+        fileName: string;
+        mimeType: string;
+        rowCount: number;
+        content: string;
+        bigQuerySchema: Array<{ name: string; type: string; mode: string }>;
+      }
+    >(functions, "exportBiDataset");
+    const res = await fn(payload);
+    return res.data;
+  },
 };

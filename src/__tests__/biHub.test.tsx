@@ -190,6 +190,14 @@ describe("Phase 1C BI Engine & AdminBiHub", () => {
       saveBiReport,
       deleteBiReport,
       rebuildAnalyticsSnapshot,
+      exportBiDataset: vi.fn().mockResolvedValue({
+        success: true,
+        fileName: "workflow_instances_2026-12-27.ndjson",
+        mimeType: "application/x-ndjson",
+        rowCount: 0,
+        content: "",
+        bigQuerySchema: [],
+      }),
     } as unknown as ReturnType<typeof AppContext.useApp>);
   });
 

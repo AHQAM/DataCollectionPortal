@@ -272,20 +272,9 @@ export const deleteBiReport = onCallGen2(async (data, context) => {
 });
 
 /**
- * rebuildAnalyticsSnapshot — builds a pre-aggregated, BigQuery-ready analytics snapshot
- * across field campaigns (records/responses) and internal procedures (workflowInstances).
+ * Shared snapshot builder used by both the Admin manual trigger and nightly Cloud Scheduler.
  */
-export const rebuildAnalyticsSnapshot = onCallGen2(async (_data, context) => {
-  checkBiAccess(context);
-  const token = context.auth!.token;
-  const isAdmin = token.role === USER_ROLES.ADMIN;
-  if (!isAdmin && token.canViewAllDepartments !== true) {
-    throw new HttpsError(
-      "permission-denied",
-      "تحديث اللقطة التحليلية الشاملة يتطلب صلاحية الإدارة أو عرض جميع الأقسام. | Rebuilding company-wide analytics snapshots requires Admin or cross-department BI permission.",
-    );
-  }
-
+export async function buildAndPersistAnalyticsSnapshot(generatedBy: string) {
   const [recordsSnap, workflowsSnap, proceduresSnap, requestsSnap] =
     await Promise.all([
       db.collection("records").limit(5000).get(),
@@ -398,7 +387,7 @@ export const rebuildAnalyticsSnapshot = onCallGen2(async (_data, context) => {
     snapshotId: "latest",
     dateKey,
     generatedAt,
-    generatedBy: context.auth!.uid,
+    generatedBy,
     fieldMetrics: {
       activeCampaigns: requestsSnap.docs.filter(
         (r) => r.data().status === "Published",
@@ -435,21 +424,52 @@ export const rebuildAnalyticsSnapshot = onCallGen2(async (_data, context) => {
       .set({ ...snapshotPayload, snapshotId: `daily_${dateKey}` }),
   ]);
 
+  return {
+    dateKey,
+    generatedAt,
+    totalRecords,
+    totalWorkflows,
+    fieldCompletionPercent,
+    slaCompliancePercent,
+    avgTurnaroundHours,
+  };
+}
+
+/**
+ * rebuildAnalyticsSnapshot — builds a pre-aggregated, BigQuery-ready analytics snapshot
+ * across field campaigns (records/responses) and internal procedures (workflowInstances).
+ */
+export const rebuildAnalyticsSnapshot = onCallGen2(async (_data, context) => {
+  checkBiAccess(context);
+  const token = context.auth!.token;
+  const isAdmin = token.role === USER_ROLES.ADMIN;
+  if (!isAdmin && token.canViewAllDepartments !== true) {
+    throw new HttpsError(
+      "permission-denied",
+      "تحديث اللقطة التحليلية الشاملة يتطلب صلاحية الإدارة أو عرض جميع الأقسام. | Rebuilding company-wide analytics snapshots requires Admin or cross-department BI permission.",
+    );
+  }
+
+  const res = await buildAndPersistAnalyticsSnapshot(context.auth!.uid);
+
   await logAuditSafe({
     userId: context.auth!.uid,
     userRole: token.role || "ADMIN",
     action: "ANALYTICS_SNAPSHOT_REBUILT",
     entityType: "BI_SNAPSHOT",
-    entityId: `daily_${dateKey}`,
-    details: { totalRecords, totalWorkflows },
+    entityId: `daily_${res.dateKey}`,
+    details: {
+      totalRecords: res.totalRecords,
+      totalWorkflows: res.totalWorkflows,
+    },
   });
 
   return {
     success: true,
     snapshotId: "latest",
-    generatedAt,
-    fieldCompletionPercent,
-    slaCompliancePercent,
-    avgTurnaroundHours,
+    generatedAt: res.generatedAt,
+    fieldCompletionPercent: res.fieldCompletionPercent,
+    slaCompliancePercent: res.slaCompliancePercent,
+    avgTurnaroundHours: res.avgTurnaroundHours,
   };
 });
