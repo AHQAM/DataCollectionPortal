@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   FolderKanban,
+  BellRing,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { resolveEffectivePermissions } from "../../utils/orgPermissions";
@@ -42,6 +43,7 @@ export const AdminWorkflows: React.FC = () => {
     actOnWorkflowInstance,
     resubmitWorkflowInstance,
     cancelWorkflowInstance,
+    runWorkflowSlaCheckNow,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -76,6 +78,7 @@ export const AdminWorkflows: React.FC = () => {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(
     null,
   );
+  const [runningSla, setRunningSla] = useState(false);
 
   const inboxInstances = useMemo(
     () =>
@@ -260,6 +263,25 @@ export const AdminWorkflows: React.FC = () => {
     }
   };
 
+  const handleRunSlaSweep = async () => {
+    setRunningSla(true);
+    try {
+      const res = await runWorkflowSlaCheckNow();
+      if (res.success) {
+        notify(
+          "success",
+          isAr
+            ? `فحص SLA: تم فحص ${res.checked ?? 0} طلب • متأخر ${res.overdue ?? 0} • تذكير ${res.reminded ?? 0} • تصعيد ${res.escalated ?? 0}`
+            : `SLA Sweep: Checked ${res.checked ?? 0} • Overdue ${res.overdue ?? 0} • Reminded ${res.reminded ?? 0} • Escalated ${res.escalated ?? 0}`,
+        );
+      } else {
+        notify("error", res.message || "SLA check failed.");
+      }
+    } finally {
+      setRunningSla(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -281,17 +303,36 @@ export const AdminWorkflows: React.FC = () => {
         </div>
 
         {canManageProcedures && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProcedure(null);
-              setBuilderOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white text-xs font-extrabold shadow-sm cursor-pointer self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? "بناء إجراء جديد" : "New Procedure"}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              disabled={runningSla}
+              onClick={handleRunSlaSweep}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+            >
+              <BellRing className="w-4 h-4 text-amber-600" />
+              <span>
+                {runningSla
+                  ? isAr
+                    ? "جاري فحص SLA..."
+                    : "Checking SLA..."
+                  : isAr
+                    ? "فحص وتصعيد SLA الآن"
+                    : "Run SLA Check"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProcedure(null);
+                setBuilderOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isAr ? "بناء إجراء جديد" : "New Procedure"}</span>
+            </button>
+          </div>
         )}
       </div>
 

@@ -5,9 +5,13 @@ import {
   ApproverType,
   CustomRole,
   Department,
+  EscalationActionType,
   User,
 } from "../../../types";
-import { APPROVER_TYPE_OPTIONS } from "./workflowConstants";
+import {
+  APPROVER_TYPE_OPTIONS,
+  ESCALATION_ACTION_OPTIONS,
+} from "./workflowConstants";
 
 interface ApprovalStepsEditorProps {
   lang: "ar" | "en";
@@ -269,6 +273,82 @@ export const ApprovalStepsEditor: React.FC<ApprovalStepsEditorProps> = ({
                     {isAr ? "السماح بالإرجاع للتعديل" : "Allow Return"}
                   </span>
                 </label>
+              </div>
+
+              {/* Configurable SLA Escalation Rule */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100 items-center">
+                <select
+                  aria-label={
+                    isAr
+                      ? `قاعدة التصعيد للمرحلة ${idx + 1}`
+                      : `Step ${idx + 1} escalation rule`
+                  }
+                  value={step.escalationAction || "NOTIFY_ONLY"}
+                  onChange={(e) =>
+                    onUpdateStep(idx, {
+                      escalationAction: e.target.value as EscalationActionType,
+                    })
+                  }
+                  className="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold"
+                >
+                  {ESCALATION_ACTION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {isAr ? opt.labelAr : opt.labelEn}
+                    </option>
+                  ))}
+                </select>
+
+                {(step.escalationAction || "NOTIFY_ONLY") !== "NOTIFY_ONLY" && (
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor={`step-esc-hrs-${idx}`}
+                      className="text-[11px] font-bold text-slate-500 shrink-0"
+                    >
+                      {isAr ? "التصعيد بعد (س):" : "Escalate +hrs:"}
+                    </label>
+                    <input
+                      id={`step-esc-hrs-${idx}`}
+                      type="number"
+                      min={0}
+                      max={720}
+                      value={step.escalateAfterHours ?? 0}
+                      onChange={(e) =>
+                        onUpdateStep(idx, {
+                          escalateAfterHours: e.target.value
+                            ? Number(e.target.value)
+                            : 0,
+                        })
+                      }
+                      className="w-16 h-8 px-2 rounded-lg border border-slate-200"
+                    />
+                  </div>
+                )}
+
+                {step.escalationAction === "ESCALATE_TO_USER" && (
+                  <select
+                    aria-label={
+                      isAr ? "الموظف المصعّد إليه" : "Escalation target user"
+                    }
+                    value={step.escalationUserId || ""}
+                    onChange={(e) =>
+                      onUpdateStep(idx, {
+                        escalationUserId: e.target.value || null,
+                      })
+                    }
+                    className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px]"
+                  >
+                    <option value="">
+                      {isAr ? "— اختر البديل —" : "— Select Escalation User —"}
+                    </option>
+                    {users.map((u) => (
+                      <option key={u.userId} value={u.userId}>
+                        {isAr
+                          ? u.userNameAr || u.username
+                          : u.userNameEn || u.userNameAr || u.username}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
           ))}

@@ -1,5 +1,6 @@
 import {
   ApproverType,
+  EscalationActionType,
   WorkflowActionType,
   WorkflowStatus,
 } from "../../../types";
@@ -61,8 +62,40 @@ export const WORKFLOW_ACTION_LABELS: Record<
     en: "Resubmitted",
     colorClass: "text-indigo-700",
   },
+  ESCALATED: {
+    ar: "تصعيد تلقائي (SLA)",
+    en: "Auto-Escalated (SLA)",
+    colorClass: "text-rose-700",
+  },
   CANCELLED: { ar: "إلغاء", en: "Cancelled", colorClass: "text-slate-600" },
 };
+
+export const ESCALATION_ACTION_OPTIONS: Array<{
+  value: EscalationActionType;
+  labelAr: string;
+  labelEn: string;
+}> = [
+  {
+    value: "NOTIFY_ONLY",
+    labelAr: "تذكير فقط بدون تصعيد",
+    labelEn: "Reminder Only (No Escalation)",
+  },
+  {
+    value: "ESCALATE_TO_MANAGER",
+    labelAr: "تصعيد لمدير المعتمد المباشر",
+    labelEn: "Escalate to Approver's Manager",
+  },
+  {
+    value: "ESCALATE_TO_DEPT_HEAD",
+    labelAr: "تصعيد لمدير القسم",
+    labelEn: "Escalate to Department Head",
+  },
+  {
+    value: "ESCALATE_TO_USER",
+    labelAr: "تصعيد لموظف محدد",
+    labelEn: "Escalate to Specific User",
+  },
+];
 
 export const APPROVER_TYPE_OPTIONS: Array<{
   value: ApproverType;

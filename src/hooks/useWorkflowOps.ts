@@ -184,5 +184,36 @@ export const useWorkflowOps = () => {
         };
       }
     },
+
+    runWorkflowSlaCheckNow: async (): Promise<{
+      success: boolean;
+      checked?: number;
+      overdue?: number;
+      reminded?: number;
+      escalated?: number;
+      message?: string;
+    }> => {
+      try {
+        const res = await workflowApi.runWorkflowSlaCheckNow();
+        logAudit("WORKFLOW_SLA_MANUAL_SWEEP", "WORKFLOW", "SLA_SWEEP", {
+          checked: res.checked,
+          overdue: res.overdue,
+          reminded: res.reminded,
+          escalated: res.escalated,
+        });
+        return {
+          success: true,
+          checked: res.checked,
+          overdue: res.overdue,
+          reminded: res.reminded,
+          escalated: res.escalated,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to run SLA check."),
+        };
+      }
+    },
   };
 };

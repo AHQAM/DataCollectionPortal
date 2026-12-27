@@ -55,6 +55,12 @@ export type ApproverType =
   | "SPECIFIC_USER"
   | "CUSTOM_ROLE";
 
+export type EscalationActionType =
+  | "NOTIFY_ONLY"
+  | "ESCALATE_TO_MANAGER"
+  | "ESCALATE_TO_DEPT_HEAD"
+  | "ESCALATE_TO_USER";
+
 export interface ProcedureField {
   fieldKey: string;
   labelAr: string;
@@ -78,6 +84,9 @@ export interface ApprovalStepDefinition {
   approverDepartmentId?: string | null;
   approverRoleId?: string | null;
   slaHours?: number | null;
+  escalateAfterHours?: number | null;
+  escalationAction?: EscalationActionType;
+  escalationUserId?: string | null;
   allowReturnForEdit: boolean;
   requireCommentOnReject: boolean;
 }
@@ -118,6 +127,7 @@ export type WorkflowActionType =
   | "RETURNED"
   | "REASSIGNED"
   | "RESUBMITTED"
+  | "ESCALATED"
   | "CANCELLED";
 
 export interface ApprovalActionEntry {
@@ -154,6 +164,10 @@ export interface WorkflowInstance {
   currentApproverIds: string[];
   participantIds: string[];
   slaDueAt?: string | null;
+  isOverdue?: boolean;
+  lastReminderAt?: string | null;
+  escalatedAt?: string | null;
+  escalationCount?: number;
   approvalHistory: ApprovalActionEntry[];
   createdAt: string;
   submittedAt: string;

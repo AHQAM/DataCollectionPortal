@@ -153,6 +153,13 @@ describe("AdminWorkflows Component", () => {
       actOnWorkflowInstance,
       resubmitWorkflowInstance: vi.fn().mockResolvedValue({ success: true }),
       cancelWorkflowInstance: vi.fn().mockResolvedValue({ success: true }),
+      runWorkflowSlaCheckNow: vi.fn().mockResolvedValue({
+        success: true,
+        checked: 1,
+        overdue: 0,
+        reminded: 0,
+        escalated: 0,
+      }),
     } as unknown as ReturnType<typeof AppContext.useApp>);
   });
 

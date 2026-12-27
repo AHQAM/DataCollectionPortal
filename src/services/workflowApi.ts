@@ -89,4 +89,16 @@ export const workflowApi = {
     const res = await fn({ instanceId, reason });
     return res.data as { success: boolean; status: WorkflowStatus };
   },
+
+  runWorkflowSlaCheckNow: async () => {
+    const fn = httpsCallable(functions, "runWorkflowSlaCheckNow");
+    const res = await fn({});
+    return res.data as {
+      success: boolean;
+      checked: number;
+      overdue: number;
+      reminded: number;
+      escalated: number;
+    };
+  },
 };

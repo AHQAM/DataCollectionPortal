@@ -181,6 +181,13 @@ export const WorkflowInboxTab: React.FC<WorkflowInboxTabProps> = ({
                           {sla.label}
                         </span>
                       )}
+                      {Boolean(
+                        inst.escalationCount && inst.escalationCount > 0,
+                      ) && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
+                          {isAr ? "تم التصعيد" : "Escalated"}
+                        </span>
+                      )}
                     </div>
 
                     <h4 className="font-extrabold text-sm text-slate-900 truncate">

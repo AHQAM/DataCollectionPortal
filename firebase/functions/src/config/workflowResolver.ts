@@ -12,6 +12,15 @@ export const VALID_APPROVER_TYPES = [
 
 export type ApproverType = (typeof VALID_APPROVER_TYPES)[number];
 
+export const VALID_ESCALATION_ACTIONS = [
+  "NOTIFY_ONLY",
+  "ESCALATE_TO_MANAGER",
+  "ESCALATE_TO_DEPT_HEAD",
+  "ESCALATE_TO_USER",
+] as const;
+
+export type EscalationActionType = (typeof VALID_ESCALATION_ACTIONS)[number];
+
 export interface ProcedureField {
   fieldKey: string;
   labelAr: string;
@@ -40,6 +49,9 @@ export interface ApprovalStepDefinition {
   approverDepartmentId: string | null;
   approverRoleId: string | null;
   slaHours: number | null;
+  escalateAfterHours?: number | null;
+  escalationAction?: EscalationActionType;
+  escalationUserId?: string | null;
   allowReturnForEdit: boolean;
   requireCommentOnReject: boolean;
 }
@@ -252,6 +264,34 @@ export function sanitizeApprovalSteps(raw: unknown): ApprovalStepDefinition[] {
         ? Math.round(rawSla)
         : null;
 
+    const rawEscHours = s.escalateAfterHours;
+    const escalateAfterHours =
+      typeof rawEscHours === "number" &&
+      Number.isFinite(rawEscHours) &&
+      rawEscHours >= 0 &&
+      rawEscHours <= 720
+        ? Math.round(rawEscHours)
+        : null;
+
+    const rawEscAction = s.escalationAction;
+    const escalationAction: EscalationActionType =
+      typeof rawEscAction === "string" &&
+      (VALID_ESCALATION_ACTIONS as readonly string[]).includes(rawEscAction)
+        ? (rawEscAction as EscalationActionType)
+        : "NOTIFY_ONLY";
+
+    const escalationUserId =
+      typeof s.escalationUserId === "string" && s.escalationUserId.trim()
+        ? s.escalationUserId.trim().slice(0, 128)
+        : null;
+
+    if (escalationAction === "ESCALATE_TO_USER" && !escalationUserId) {
+      throw new HttpsError(
+        "invalid-argument",
+        `Step ${idx + 1} requires escalationUserId for ESCALATE_TO_USER.`,
+      );
+    }
+
     return {
       stepOrder: idx + 1,
       nameAr,
@@ -261,6 +301,9 @@ export function sanitizeApprovalSteps(raw: unknown): ApprovalStepDefinition[] {
       approverDepartmentId,
       approverRoleId,
       slaHours,
+      escalateAfterHours,
+      escalationAction,
+      escalationUserId,
       allowReturnForEdit: s.allowReturnForEdit !== false,
       requireCommentOnReject: s.requireCommentOnReject !== false,
     };

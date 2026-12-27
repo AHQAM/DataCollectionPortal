@@ -108,6 +108,10 @@ export {
   resubmitWorkflowInstance,
   cancelWorkflowInstance,
 } from "./workflowEngine";
+export {
+  checkWorkflowSlaScheduled,
+  runWorkflowSlaCheckNow,
+} from "./workflowSlaEngine";
 
 // BI Reporting Hub & Analytics Snapshots
 export {
