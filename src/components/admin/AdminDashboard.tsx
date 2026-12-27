@@ -7,6 +7,7 @@ import { KpiCardsGrid } from "./dashboard/KpiCardsGrid";
 import { BranchProgress } from "./dashboard/BranchProgress";
 import { CurrentCampaignsList } from "./dashboard/CurrentCampaignsList";
 import { RecentAuditActivity } from "./dashboard/RecentAuditActivity";
+import { resolveEffectivePermissions } from "../../utils/orgPermissions";
 
 interface Props {
   onNavigate: (module: string) => void;
@@ -19,11 +20,21 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
     records,
     users,
     branches,
+    roles,
+    workflowInstances,
     auditLogs,
   } = useDataStore();
   const { currentUser } = useApp();
   const isAdmin = currentUser ? currentUser.role === "ADMIN" : true;
   const isSupervisor = currentUser?.role === "SUPERVISOR";
+  const effectivePerms = resolveEffectivePermissions(currentUser, roles);
+  const pendingApprovalCount = currentUser
+    ? workflowInstances.filter(
+        (inst) =>
+          inst.status === "PendingApproval" &&
+          inst.currentApproverIds.includes(currentUser.userId),
+      ).length
+    : 0;
 
   const requests = allRequests.filter(
     (r) =>
@@ -75,6 +86,8 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
         lang={lang}
         onNavigate={onNavigate}
         role={currentUser?.role}
+        pendingApprovalCount={pendingApprovalCount}
+        canManageOrg={effectivePerms.canManageOrg}
       />
 
       <KpiCardsGrid

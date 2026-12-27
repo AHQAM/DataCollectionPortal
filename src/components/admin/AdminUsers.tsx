@@ -193,6 +193,8 @@ export const AdminUsers: React.FC = () => {
                     key={u.userId}
                     user={u}
                     lang={currentLang}
+                    departments={departments}
+                    roles={roles}
                     onResetPassword={(id) => {
                       void resetUserPassword(id).then((result) => {
                         showToast(

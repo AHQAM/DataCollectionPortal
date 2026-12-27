@@ -292,8 +292,11 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
         "Target approver not found or inactive.",
       );
     }
+    const targetData = targetDoc.data();
     reassignTargetName = String(
-      targetDoc.data()?.userNameAr || targetApproverId.trim(),
+      targetData?.userNameAr ||
+        targetData?.userNameEn ||
+        targetApproverId.trim(),
     );
   }
 
@@ -528,44 +531,51 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
 
   const uid = context.auth.uid;
   const instanceRef = db.collection("workflowInstances").doc(instanceId.trim());
-  const docSnap = await instanceRef.get();
-  if (!docSnap.exists) {
+  const preDoc = await instanceRef.get();
+  if (!preDoc.exists) {
     throw new HttpsError("not-found", "Workflow instance not found.");
   }
-  const inst = docSnap.data()!;
-  if (inst.requesterId !== uid) {
+  const preInst = preDoc.data()!;
+  if (preInst.requesterId !== uid) {
     throw new HttpsError(
       "permission-denied",
       "فقط مقدم الطلب يمكنه إعادة الإرسال. | Only the requester can resubmit.",
     );
   }
-  if (inst.status !== "ReturnedForEdit") {
+  if (preInst.status !== "ReturnedForEdit") {
     throw new HttpsError(
       "failed-precondition",
       "الطلب ليس في حالة إرجاع للتعديل. | Request is not returned for edit.",
     );
   }
 
-  const fields: ProcedureField[] = Array.isArray(inst.fieldsSnapshot)
-    ? inst.fieldsSnapshot
+  const fields: ProcedureField[] = Array.isArray(preInst.fieldsSnapshot)
+    ? preInst.fieldsSnapshot
     : [];
   const validFormData = validateFormDataAgainstFields(formData, fields);
   const steps: ApprovalStepDefinition[] = Array.isArray(
-    inst.approvalStepsSnapshot,
+    preInst.approvalStepsSnapshot,
   )
-    ? inst.approvalStepsSnapshot
+    ? preInst.approvalStepsSnapshot
     : [];
   const stepIdx =
-    typeof inst.currentStepIndex === "number" ? inst.currentStepIndex : 0;
+    typeof preInst.currentStepIndex === "number" ? preInst.currentStepIndex : 0;
   const step = steps[stepIdx];
 
   const reqUserDoc = await db.collection("users").doc(uid).get();
   const reqUserData = reqUserDoc.exists
     ? (reqUserDoc.data() as Record<string, unknown>)
-    : { branchId: inst.branchId, departmentId: inst.requesterDepartmentId };
+    : {
+        branchId: preInst.branchId,
+        departmentId: preInst.requesterDepartmentId,
+      };
 
   const approvers = step
-    ? await resolveStepApprovers(step, reqUserData, inst.departmentId || null)
+    ? await resolveStepApprovers(
+        step,
+        reqUserData,
+        preInst.departmentId || null,
+      )
     : [];
   if (step && approvers.length === 0) {
     throw new HttpsError(
@@ -575,33 +585,55 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
   }
 
   const nowIso = new Date().toISOString();
-  const history = Array.isArray(inst.approvalHistory)
-    ? [...inst.approvalHistory]
-    : [];
-  history.push({
-    stepIndex: stepIdx,
-    stepNameAr: "إعادة إرسال بعد التعديل",
-    stepNameEn: "Resubmitted",
-    actorId: uid,
-    actorNameAr: inst.requesterNameAr || uid,
-    actorNameEn: inst.requesterNameEn || uid,
-    action: "RESUBMITTED",
-    comment: typeof comment === "string" ? comment.trim().slice(0, 1000) : "",
-    timestamp: nowIso,
-  });
+  const inst = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(instanceRef);
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "Workflow instance not found.");
+    }
+    const current = snap.data()!;
+    if (current.requesterId !== uid) {
+      throw new HttpsError(
+        "permission-denied",
+        "فقط مقدم الطلب يمكنه إعادة الإرسال. | Only the requester can resubmit.",
+      );
+    }
+    if (current.status !== "ReturnedForEdit") {
+      throw new HttpsError(
+        "failed-precondition",
+        "الطلب ليس في حالة إرجاع للتعديل. | Request is not returned for edit.",
+      );
+    }
 
-  const participants = Array.from(
-    new Set([...(inst.participantIds || []), ...approvers]),
-  );
+    const history = Array.isArray(current.approvalHistory)
+      ? [...current.approvalHistory]
+      : [];
+    history.push({
+      stepIndex: stepIdx,
+      stepNameAr: "إعادة إرسال بعد التعديل",
+      stepNameEn: "Resubmitted",
+      actorId: uid,
+      actorNameAr: current.requesterNameAr || uid,
+      actorNameEn: current.requesterNameEn || uid,
+      action: "RESUBMITTED",
+      comment: typeof comment === "string" ? comment.trim().slice(0, 1000) : "",
+      timestamp: nowIso,
+    });
 
-  await instanceRef.update({
-    formData: validFormData,
-    status: "PendingApproval",
-    currentApproverIds: approvers,
-    participantIds: participants,
-    slaDueAt: computeSlaDueAt(step?.slaHours ?? null),
-    approvalHistory: history,
-    updatedAt: FieldValue.serverTimestamp(),
+    const participants = Array.from(
+      new Set([...(current.participantIds || []), ...approvers]),
+    );
+
+    tx.update(instanceRef, {
+      formData: validFormData,
+      status: "PendingApproval",
+      currentApproverIds: approvers,
+      participantIds: participants,
+      slaDueAt: computeSlaDueAt(step?.slaHours ?? null),
+      approvalHistory: history,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return current;
   });
 
   if (approvers.length > 0) {
@@ -642,52 +674,63 @@ export const cancelWorkflowInstance = onCallGen2(async (data, context) => {
   const uid = context.auth.uid;
   const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
   const instanceRef = db.collection("workflowInstances").doc(instanceId.trim());
-  const docSnap = await instanceRef.get();
-  if (!docSnap.exists) {
-    throw new HttpsError("not-found", "Workflow instance not found.");
-  }
-  const inst = docSnap.data()!;
-  if (!isAdmin && inst.requesterId !== uid) {
-    throw new HttpsError(
-      "permission-denied",
-      "فقط مقدم الطلب أو المسؤول يمكنه إلغاء الطلب. | Only the requester or admin can cancel.",
-    );
-  }
-  if (
-    inst.status === "Approved" ||
-    inst.status === "Rejected" ||
-    inst.status === "Cancelled"
-  ) {
-    throw new HttpsError(
-      "failed-precondition",
-      "لا يمكن إلغاء طلب منتهٍ. | Cannot cancel a completed workflow.",
-    );
-  }
+  const actorDoc = await db.collection("users").doc(uid).get();
+  const actorData = actorDoc.exists ? actorDoc.data()! : {};
+  const actorNameAr = String(
+    actorData.userNameAr || context.auth.token.userNameAr || uid,
+  );
+  const actorNameEn = String(
+    actorData.userNameEn || context.auth.token.userNameEn || actorNameAr,
+  );
 
   const nowIso = new Date().toISOString();
-  const history = Array.isArray(inst.approvalHistory)
-    ? [...inst.approvalHistory]
-    : [];
-  history.push({
-    stepIndex:
-      typeof inst.currentStepIndex === "number" ? inst.currentStepIndex : 0,
-    stepNameAr: "إلغاء الطلب",
-    stepNameEn: "Cancelled",
-    actorId: uid,
-    actorNameAr: context.auth.token.userNameAr || uid,
-    actorNameEn: context.auth.token.userNameEn || uid,
-    action: "CANCELLED",
-    comment: typeof reason === "string" ? reason.trim().slice(0, 500) : "",
-    timestamp: nowIso,
-  });
+  await db.runTransaction(async (tx) => {
+    const docSnap = await tx.get(instanceRef);
+    if (!docSnap.exists) {
+      throw new HttpsError("not-found", "Workflow instance not found.");
+    }
+    const inst = docSnap.data()!;
+    if (!isAdmin && inst.requesterId !== uid) {
+      throw new HttpsError(
+        "permission-denied",
+        "فقط مقدم الطلب أو المسؤول يمكنه إلغاء الطلب. | Only the requester or admin can cancel.",
+      );
+    }
+    if (
+      inst.status === "Approved" ||
+      inst.status === "Rejected" ||
+      inst.status === "Cancelled"
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "لا يمكن إلغاء طلب منتهٍ. | Cannot cancel a completed workflow.",
+      );
+    }
 
-  await instanceRef.update({
-    status: "Cancelled",
-    currentApproverIds: [],
-    slaDueAt: null,
-    completedAt: nowIso,
-    approvalHistory: history,
-    updatedAt: FieldValue.serverTimestamp(),
+    const history = Array.isArray(inst.approvalHistory)
+      ? [...inst.approvalHistory]
+      : [];
+    history.push({
+      stepIndex:
+        typeof inst.currentStepIndex === "number" ? inst.currentStepIndex : 0,
+      stepNameAr: "إلغاء الطلب",
+      stepNameEn: "Cancelled",
+      actorId: uid,
+      actorNameAr,
+      actorNameEn,
+      action: "CANCELLED",
+      comment: typeof reason === "string" ? reason.trim().slice(0, 500) : "",
+      timestamp: nowIso,
+    });
+
+    tx.update(instanceRef, {
+      status: "Cancelled",
+      currentApproverIds: [],
+      slaDueAt: null,
+      completedAt: nowIso,
+      approvalHistory: history,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   });
 
   await logAuditSafe({

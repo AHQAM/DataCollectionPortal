@@ -1,18 +1,16 @@
 import React, { useState, useEffect } from "react";
-import { X, Plus, Trash2, ArrowUp, ArrowDown, Layers } from "lucide-react";
+import { X, Layers, Shield } from "lucide-react";
 import {
   ApprovalStepDefinition,
-  ApproverType,
   CustomRole,
   Department,
   ProcedureDefinition,
   ProcedureField,
+  ProcedureVisibility,
   User,
 } from "../../../types";
-import {
-  APPROVER_TYPE_OPTIONS,
-  PROCEDURE_FIELD_TYPES,
-} from "./workflowConstants";
+import { ProcedureFieldsEditor } from "./ProcedureFieldsEditor";
+import { ApprovalStepsEditor } from "./ApprovalStepsEditor";
 
 interface ProcedureBuilderModalProps {
   isOpen: boolean;
@@ -33,6 +31,7 @@ interface ProcedureBuilderModalProps {
     descriptionEn: string;
     fields: ProcedureField[];
     approvalSteps: ApprovalStepDefinition[];
+    visibility: ProcedureVisibility;
   }) => Promise<void>;
 }
 
@@ -58,6 +57,10 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
   const [approvalSteps, setApprovalSteps] = useState<ApprovalStepDefinition[]>(
     [],
   );
+  const [visibleDepartmentIds, setVisibleDepartmentIds] = useState<string[]>(
+    [],
+  );
+  const [visibleRoleIds, setVisibleRoleIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,6 +75,8 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
       setDescriptionEn(editingProcedure.descriptionEn || "");
       setFields(editingProcedure.fields || []);
       setApprovalSteps(editingProcedure.approvalSteps || []);
+      setVisibleDepartmentIds(editingProcedure.visibility?.departmentIds || []);
+      setVisibleRoleIds(editingProcedure.visibility?.roleIds || []);
     } else {
       setCode("");
       setDepartmentId("");
@@ -80,6 +85,8 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
       setTitleEn("");
       setDescriptionAr("");
       setDescriptionEn("");
+      setVisibleDepartmentIds([]);
+      setVisibleRoleIds([]);
       setFields([
         {
           fieldKey: "details",
@@ -108,6 +115,9 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
   }, [isOpen, editingProcedure]);
 
   if (!isOpen) return null;
+
+  const toggleId = (list: string[], id: string): string[] =>
+    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
   const addField = () => {
     const idx = fields.length + 1;
@@ -194,6 +204,11 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
         descriptionEn: descriptionEn.trim(),
         fields,
         approvalSteps,
+        visibility: {
+          departmentIds: visibleDepartmentIds,
+          branchIds: editingProcedure?.visibility?.branchIds || [],
+          roleIds: visibleRoleIds,
+        },
       });
     } finally {
       setSaving(false);
@@ -219,6 +234,7 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={isAr ? "إغلاق" : "Close"}
             className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -359,351 +375,108 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
           </div>
 
           {/* Section 2: Dynamic Form Fields */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="font-extrabold text-slate-800">
-                {isAr
-                  ? `حقول النموذج الديناميكي (${fields.length})`
-                  : `Dynamic Form Fields (${fields.length})`}
-              </div>
-              <button
-                type="button"
-                onClick={addField}
-                className="px-3 py-1.5 rounded-lg bg-purple-700 text-white font-bold inline-flex items-center gap-1 hover:bg-purple-800 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? "إضافة حقل" : "Add Field"}</span>
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {fields.map((field, idx) => (
-                <div
-                  key={`${field.fieldKey}-${idx}`}
-                  className="bg-white p-3 rounded-xl border border-slate-200 space-y-2"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <input
-                      type="text"
-                      value={field.fieldKey}
-                      onChange={(e) =>
-                        updateField(idx, { fieldKey: e.target.value })
-                      }
-                      placeholder="field_key"
-                      className="h-8 px-2.5 rounded-lg border border-slate-300 font-mono text-[11px]"
-                    />
-                    <input
-                      type="text"
-                      value={field.labelAr}
-                      onChange={(e) =>
-                        updateField(idx, { labelAr: e.target.value })
-                      }
-                      placeholder={isAr ? "التسمية (عربي)" : "Label AR"}
-                      className="h-8 px-2.5 rounded-lg border border-slate-300"
-                    />
-                    <input
-                      type="text"
-                      value={field.labelEn}
-                      onChange={(e) =>
-                        updateField(idx, { labelEn: e.target.value })
-                      }
-                      placeholder={isAr ? "التسمية (إنجليزي)" : "Label EN"}
-                      className="h-8 px-2.5 rounded-lg border border-slate-300"
-                    />
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={field.fieldType}
-                        onChange={(e) =>
-                          updateField(idx, { fieldType: e.target.value })
-                        }
-                        className="flex-1 h-8 px-2 rounded-lg border border-slate-300 bg-white"
-                      >
-                        {PROCEDURE_FIELD_TYPES.map((ft) => (
-                          <option key={ft.value} value={ft.value}>
-                            {isAr ? ft.labelAr : ft.labelEn}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => removeField(idx)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                        aria-label={isAr ? "حذف الحقل" : "Remove field"}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor={`field-req-${idx}`}
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 cursor-pointer"
-                    >
-                      <input
-                        id={`field-req-${idx}`}
-                        type="checkbox"
-                        checked={field.isRequired}
-                        onChange={(e) =>
-                          updateField(idx, { isRequired: e.target.checked })
-                        }
-                        className="rounded border-slate-300 text-purple-700"
-                      />
-                      <span>{isAr ? "حقل إلزامي" : "Required"}</span>
-                    </label>
-
-                    {field.fieldType === "select" && (
-                      <input
-                        type="text"
-                        value={(field.options || [])
-                          .map((o) => o.labelAr)
-                          .join(", ")}
-                        onChange={(e) => {
-                          const opts = e.target.value
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                            .map((label, oIdx) => ({
-                              id: `opt_${oIdx}`,
-                              labelAr: label,
-                              labelEn: label,
-                              value: label,
-                            }));
-                          updateField(idx, { options: opts });
-                        }}
-                        placeholder={
-                          isAr
-                            ? "خيارات مفصولة بفاصلة: خيار 1, خيار 2"
-                            : "Comma-separated options: Opt 1, Opt 2"
-                        }
-                        className="flex-1 min-w-[200px] h-8 px-2.5 rounded-lg border border-slate-300 text-[11px]"
-                      />
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ProcedureFieldsEditor
+            lang={lang}
+            fields={fields}
+            onAddField={addField}
+            onUpdateField={updateField}
+            onRemoveField={removeField}
+          />
 
           {/* Section 3: Multi-Step Approval Chain */}
-          <div className="p-4 rounded-2xl bg-purple-50/60 border border-purple-200/80 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="font-extrabold text-purple-950">
-                {isAr
-                  ? `مسار الاعتماد متعدد المراحل (${approvalSteps.length})`
-                  : `Multi-Step Approval Workflow (${approvalSteps.length})`}
+          <ApprovalStepsEditor
+            lang={lang}
+            steps={approvalSteps}
+            departments={departments}
+            roles={roles}
+            users={users}
+            onAddStep={addStep}
+            onUpdateStep={updateStep}
+            onMoveStep={moveStep}
+            onRemoveStep={removeStep}
+          />
+
+          {/* Section 4: Configurable Visibility Scope */}
+          {(departments.length > 0 || roles.length > 0) && (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 text-purple-700" />
+                <span>
+                  {isAr
+                    ? "نطاق الظهور والتقديم (اتركه فارغاً لإتاحته لجميع الموظفين)"
+                    : "Visibility & Submission Scope (leave empty for all employees)"}
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={addStep}
-                className="px-3 py-1.5 rounded-lg bg-purple-700 text-white font-bold inline-flex items-center gap-1 hover:bg-purple-800 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? "إضافة مرحلة اعتماد" : "Add Approval Step"}</span>
-              </button>
-            </div>
 
-            {approvalSteps.length === 0 ? (
-              <div className="text-[11px] text-purple-800 bg-white p-3 rounded-xl border border-purple-100">
-                {isAr
-                  ? "بدون مراحل اعتماد — سيتم اعتماد الطلبات المقدمة تلقائياً (مناسب للبلاغات والتقارير المباشرة)."
-                  : "No approval steps — submissions will be auto-approved immediately (ideal for direct field reports)."}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {approvalSteps.map((step, idx) => (
-                  <div
-                    key={`step-${idx}`}
-                    className="bg-white p-3 rounded-xl border border-purple-100 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold text-[11px]">
-                        {isAr ? `المرحلة ${idx + 1}` : `Step ${idx + 1}`}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => moveStep(idx, -1)}
-                          disabled={idx === 0}
-                          className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer"
-                          aria-label="Move up"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveStep(idx, 1)}
-                          disabled={idx === approvalSteps.length - 1}
-                          className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer"
-                          aria-label="Move down"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeStep(idx)}
-                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          aria-label="Remove step"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <input
-                        type="text"
-                        value={step.nameAr}
-                        onChange={(e) =>
-                          updateStep(idx, { nameAr: e.target.value })
-                        }
-                        placeholder={
-                          isAr ? "اسم المرحلة (عربي)" : "Step Name AR"
-                        }
-                        className="h-8 px-2.5 rounded-lg border border-slate-300"
-                      />
-                      <input
-                        type="text"
-                        value={step.nameEn}
-                        onChange={(e) =>
-                          updateStep(idx, { nameEn: e.target.value })
-                        }
-                        placeholder={
-                          isAr ? "اسم المرحلة (إنجليزي)" : "Step Name EN"
-                        }
-                        className="h-8 px-2.5 rounded-lg border border-slate-300"
-                      />
-                      <select
-                        value={step.approverType}
-                        onChange={(e) =>
-                          updateStep(idx, {
-                            approverType: e.target.value as ApproverType,
-                          })
-                        }
-                        className="h-8 px-2 rounded-lg border border-slate-300 bg-white font-bold"
-                      >
-                        {APPROVER_TYPE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {isAr ? opt.labelAr : opt.labelEn}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
-                      {step.approverType === "DEPARTMENT_HEAD" && (
-                        <select
-                          value={step.approverDepartmentId || ""}
-                          onChange={(e) =>
-                            updateStep(idx, {
-                              approverDepartmentId: e.target.value || null,
-                            })
-                          }
-                          className="h-8 px-2 rounded-lg border border-slate-300 bg-white"
-                        >
-                          <option value="">
-                            {isAr
-                              ? "مدير قسم مقدم الطلب تلقائياً"
-                              : "Requester's Dept Head (Auto)"}
-                          </option>
-                          {departments.map((d) => (
-                            <option key={d.departmentId} value={d.departmentId}>
-                              {isAr ? d.nameAr : d.nameEn || d.nameAr}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-
-                      {step.approverType === "CUSTOM_ROLE" && (
-                        <select
-                          value={step.approverRoleId || ""}
-                          onChange={(e) =>
-                            updateStep(idx, {
-                              approverRoleId: e.target.value || null,
-                            })
-                          }
-                          className="h-8 px-2 rounded-lg border border-slate-300 bg-white"
-                        >
-                          <option value="">
-                            {isAr ? "— اختر الدور —" : "— Select Role —"}
-                          </option>
-                          {roles.map((r) => (
-                            <option key={r.roleId} value={r.roleId}>
-                              {isAr ? r.nameAr : r.nameEn || r.nameAr}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-
-                      {step.approverType === "SPECIFIC_USER" && (
-                        <select
-                          value={step.approverUserId || ""}
-                          onChange={(e) =>
-                            updateStep(idx, {
-                              approverUserId: e.target.value || null,
-                            })
-                          }
-                          className="h-8 px-2 rounded-lg border border-slate-300 bg-white"
-                        >
-                          <option value="">
-                            {isAr ? "— اختر المعتمد —" : "— Select User —"}
-                          </option>
-                          {users.map((u) => (
-                            <option key={u.userId} value={u.userId}>
-                              {isAr
-                                ? u.userNameAr || u.username
-                                : u.userNameEn || u.userNameAr || u.username}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-slate-600 shrink-0">
-                          {isAr ? "مهلة SLA (ساعة):" : "SLA (hrs):"}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={720}
-                          value={step.slaHours ?? ""}
-                          onChange={(e) =>
-                            updateStep(idx, {
-                              slaHours: e.target.value
-                                ? Number(e.target.value)
-                                : null,
-                            })
-                          }
-                          placeholder="24"
-                          className="w-20 h-8 px-2 rounded-lg border border-slate-300"
-                        />
-                      </div>
-
-                      <label
-                        htmlFor={`step-ret-${idx}`}
-                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 cursor-pointer"
-                      >
-                        <input
-                          id={`step-ret-${idx}`}
-                          type="checkbox"
-                          checked={step.allowReturnForEdit}
-                          onChange={(e) =>
-                            updateStep(idx, {
-                              allowReturnForEdit: e.target.checked,
-                            })
-                          }
-                          className="rounded border-slate-300 text-purple-700"
-                        />
-                        <span>
-                          {isAr ? "السماح بالإرجاع للتعديل" : "Allow Return"}
-                        </span>
-                      </label>
-                    </div>
+              {departments.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-bold text-slate-500">
+                    {isAr ? "الأقسام المسموح لها:" : "Allowed Departments:"}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {departments
+                      .filter((d) => d.isActive)
+                      .map((d) => {
+                        const selected = visibleDepartmentIds.includes(
+                          d.departmentId,
+                        );
+                        return (
+                          <button
+                            key={d.departmentId}
+                            type="button"
+                            onClick={() =>
+                              setVisibleDepartmentIds((prev) =>
+                                toggleId(prev, d.departmentId),
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              selected
+                                ? "bg-purple-900 text-white border-purple-900"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-purple-300"
+                            }`}
+                          >
+                            {isAr ? d.nameAr : d.nameEn || d.nameAr}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              {roles.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-bold text-slate-500">
+                    {isAr ? "الأدوار المسموح لها:" : "Allowed Custom Roles:"}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {roles
+                      .filter((r) => r.isActive)
+                      .map((r) => {
+                        const selected = visibleRoleIds.includes(r.roleId);
+                        return (
+                          <button
+                            key={r.roleId}
+                            type="button"
+                            onClick={() =>
+                              setVisibleRoleIds((prev) =>
+                                toggleId(prev, r.roleId),
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              selected
+                                ? "bg-purple-900 text-white border-purple-900"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-purple-300"
+                            }`}
+                          >
+                            {isAr ? r.nameAr : r.nameEn || r.nameAr}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button

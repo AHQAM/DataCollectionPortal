@@ -24,6 +24,11 @@ interface AuthResponseData {
   userNameAr?: string;
   userNameEn?: string;
   branchId: string;
+  departmentId?: string | null;
+  managerId?: string | null;
+  jobTitleAr?: string | null;
+  jobTitleEn?: string | null;
+  customRoleIds?: string[];
   role: User["role"];
   mustChangePassword?: boolean;
   sessionVersion?: number;
@@ -196,6 +201,13 @@ export const useAuthStore = create<AuthStore>((set, get) => {
             userNameAr: data.userNameAr || trimmedInput,
             userNameEn: data.userNameEn || undefined,
             branchId: data.branchId,
+            departmentId: data.departmentId ?? null,
+            managerId: data.managerId ?? null,
+            jobTitleAr: data.jobTitleAr ?? null,
+            jobTitleEn: data.jobTitleEn ?? null,
+            customRoleIds: Array.isArray(data.customRoleIds)
+              ? data.customRoleIds
+              : [],
             role: data.role,
             mustChangePassword: Boolean(data.mustChangePassword),
             isActive: true,
@@ -350,9 +362,13 @@ if (typeof window !== "undefined") {
       }
 
       const store = useAuthStore.getState();
-      if (store.currentUser && store.currentUser.userId === firebaseUser.uid) {
+      const hasCachedMatch = Boolean(
+        store.currentUser && store.currentUser.userId === firebaseUser.uid,
+      );
+      if (hasCachedMatch) {
+        // Unblock initial render immediately, then still refresh Firestore profile below
+        // so newly assigned departments, managers, or custom roles take effect cleanly.
         store.setAuthReady(true);
-        return;
       }
 
       try {

@@ -11,6 +11,7 @@ const collectionsStore: Record<
   departments: {},
   roles: {},
   users: {},
+  procedures: {},
 };
 
 function makeCollectionMock(name: string) {
@@ -112,6 +113,7 @@ describe("Organization, Configurable Roles & Hierarchy Cloud Functions", () => {
     jest.clearAllMocks();
     collectionsStore.departments = {};
     collectionsStore.roles = {};
+    collectionsStore.procedures = {};
     collectionsStore.users = {
       "admin-1": {
         userId: "admin-1",
@@ -321,6 +323,53 @@ describe("Organization, Configurable Roles & Hierarchy Cloud Functions", () => {
           departmentId: "HR",
           canApprove: true,
           canViewBi: true,
+        }),
+      );
+    });
+
+    it("blocks deleting a department linked to procedures", async () => {
+      await wrappedCreateDept(
+        { code: "OPS", nameAr: "العمليات" },
+        adminContext,
+      );
+      collectionsStore.procedures["OPS_TICKET"] = {
+        procedureId: "OPS_TICKET",
+        departmentId: "OPS",
+      };
+
+      await expect(
+        wrappedDeleteDept({ departmentId: "OPS" }, adminContext),
+      ).rejects.toThrow(/linked to procedures/i);
+    });
+
+    it("propagates custom claims when a role's permissions change", async () => {
+      await wrappedCreateRole(
+        {
+          code: "PROC_EDITOR",
+          nameAr: "محرر إجراءات",
+          scope: "DEPARTMENT",
+          permissions: { canManageProcedures: false },
+        },
+        adminContext,
+      );
+      await wrappedAssignOrg(
+        { targetUserId: "emp-1", customRoleIds: ["PROC_EDITOR"] },
+        adminContext,
+      );
+      mockSetCustomUserClaims.mockClear();
+
+      await wrappedUpdateRole(
+        {
+          roleId: "PROC_EDITOR",
+          updates: { permissions: { canManageProcedures: true } },
+        },
+        adminContext,
+      );
+
+      expect(mockSetCustomUserClaims).toHaveBeenCalledWith(
+        "emp-1",
+        expect.objectContaining({
+          canManageProcedures: true,
         }),
       );
     });

@@ -80,10 +80,19 @@ const AdminSettings = lazyWithRetry(
 );
 
 import { UserProfileModal } from "../common/UserProfileModal";
+import { resolveEffectivePermissions } from "../../utils/orgPermissions";
 
 export const AdminLayout: React.FC = () => {
   const { t } = useTranslation();
-  const { lang, currentUser } = useApp();
+  const { lang, currentUser, roles, workflowInstances } = useApp();
+  const effectivePerms = resolveEffectivePermissions(currentUser, roles);
+  const pendingApprovalCount = currentUser
+    ? workflowInstances.filter(
+        (inst) =>
+          inst.status === "PendingApproval" &&
+          inst.currentApproverIds.includes(currentUser.userId),
+      ).length
+    : 0;
 
   const [currentModule, setCurrentModule] = useState<string>(() =>
     currentUser?.role === "REP" ? "workflows" : "dashboard",
@@ -115,6 +124,7 @@ export const AdminLayout: React.FC = () => {
       label: t("nav.organization", { lng: lang }),
       icon: Network,
       allowedRoles: ["ADMIN"],
+      allowCustomPermission: effectivePerms.canManageOrg,
     },
     {
       id: "branches",
@@ -184,8 +194,12 @@ export const AdminLayout: React.FC = () => {
     },
   ];
 
-  const visibleMenuItems = menuItems.filter((item) =>
-    item.allowedRoles.includes(currentUser?.role || ""),
+  const visibleMenuItems = menuItems.filter(
+    (item) =>
+      item.allowedRoles.includes(currentUser?.role || "") ||
+      Boolean(
+        "allowCustomPermission" in item && item.allowCustomPermission === true,
+      ),
   );
 
   const handleOpenFormBuilder = (requestId: string) => {
@@ -320,7 +334,19 @@ export const AdminLayout: React.FC = () => {
                         <Icon
                           className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`}
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate flex-1">{item.label}</span>
+                        {item.id === "workflows" &&
+                          pendingApprovalCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                isActive
+                                  ? "bg-white text-purple-900"
+                                  : "bg-amber-500 text-white"
+                              }`}
+                            >
+                              {pendingApprovalCount}
+                            </span>
+                          )}
                       </button>
                     );
                   })}
@@ -393,7 +419,18 @@ export const AdminLayout: React.FC = () => {
                   <Icon
                     className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`}
                   />
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate flex-1">{item.label}</span>
+                  {item.id === "workflows" && pendingApprovalCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        isActive
+                          ? "bg-white text-purple-900"
+                          : "bg-amber-500 text-white"
+                      }`}
+                    >
+                      {pendingApprovalCount}
+                    </span>
+                  )}
                 </button>
               );
             })}

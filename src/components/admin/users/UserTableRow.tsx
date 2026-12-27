@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { User } from "../../../types";
+import { CustomRole, Department, User } from "../../../types";
 import {
   Smartphone,
   Lock,
@@ -13,6 +13,8 @@ import {
 interface UserTableRowProps {
   user: User;
   lang?: "ar" | "en";
+  departments?: Department[];
+  roles?: CustomRole[];
   onResetPassword: (userId: string) => void;
   onUnlockUser: (userId: string) => void;
   onReleaseDevice: (userId: string) => void;
@@ -23,6 +25,8 @@ interface UserTableRowProps {
 export const UserTableRow: React.FC<UserTableRowProps> = ({
   user,
   lang,
+  departments = [],
+  roles = [],
   onResetPassword,
   onUnlockUser,
   onReleaseDevice,
@@ -32,6 +36,13 @@ export const UserTableRow: React.FC<UserTableRowProps> = ({
   const { t, i18n } = useTranslation();
   const currentLang =
     (lang as "ar" | "en") || (i18n.language as "ar" | "en") || "ar";
+
+  const userDepartment = user.departmentId
+    ? departments.find((d) => d.departmentId === user.departmentId)
+    : undefined;
+  const userCustomRoles = (user.customRoleIds || [])
+    .map((rId) => roles.find((r) => r.roleId === rId))
+    .filter((r): r is CustomRole => Boolean(r));
 
   const isLocked = user.lockedUntil && new Date(user.lockedUntil) > new Date();
   const isDeviceBound =
@@ -66,7 +77,28 @@ export const UserTableRow: React.FC<UserTableRowProps> = ({
       </td>
 
       <td className="px-4 py-3.5 text-slate-700">
-        {currentLang === "ar" ? user.branchNameAr : user.branchNameEn}
+        <div>
+          {currentLang === "ar" ? user.branchNameAr : user.branchNameEn}
+        </div>
+        {(userDepartment || userCustomRoles.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1 mt-1">
+            {userDepartment && (
+              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[10px] font-bold border border-indigo-200">
+                {currentLang === "ar"
+                  ? userDepartment.nameAr
+                  : userDepartment.nameEn || userDepartment.nameAr}
+              </span>
+            )}
+            {userCustomRoles.map((r) => (
+              <span
+                key={r.roleId}
+                className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200"
+              >
+                {currentLang === "ar" ? r.nameAr : r.nameEn || r.nameAr}
+              </span>
+            ))}
+          </div>
+        )}
       </td>
 
       <td className="px-4 py-3.5">

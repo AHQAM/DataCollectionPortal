@@ -326,6 +326,18 @@ export const deleteDepartment = onCallGen2(async (data, context) => {
     );
   }
 
+  const proceduresSnap = await db
+    .collection("procedures")
+    .where("departmentId", "==", departmentId)
+    .limit(1)
+    .get();
+  if (!proceduresSnap.empty) {
+    throw new HttpsError(
+      "failed-precondition",
+      "لا يمكن حذف قسم مرتبط بإجراءات داخلية. انقلها أو احذفها أولاً. | Cannot delete a department linked to procedures. Reassign or remove them first.",
+    );
+  }
+
   await deptRef.delete();
 
   await logAuditSafe({
@@ -476,6 +488,44 @@ export const updateRole = onCallGen2(async (data, context) => {
   }
 
   await roleRef.update(payload);
+
+  // Propagate updated permission/active changes to Firebase Auth custom claims of assigned users
+  if (updates.permissions !== undefined || updates.isActive !== undefined) {
+    try {
+      const affectedUsersSnap = await db
+        .collection("users")
+        .where("customRoleIds", "array-contains", roleId)
+        .limit(200)
+        .get();
+      await Promise.allSettled(
+        affectedUsersSnap.docs.map(async (uDoc) => {
+          const uData = uDoc.data() as Record<string, unknown>;
+          const orgClaims = await buildCompactOrgClaims({
+            role: typeof uData.role === "string" ? uData.role : undefined,
+            departmentId:
+              typeof uData.departmentId === "string"
+                ? uData.departmentId
+                : null,
+            customRoleIds: uData.customRoleIds,
+          });
+          await getAuth().setCustomUserClaims(uDoc.id, {
+            role: uData.role,
+            branchId: uData.branchId || null,
+            allowedRegionNos: uData.allowedRegionNos || [uData.regionNo],
+            sessionVersion: uData.sessionVersion || 1,
+            mustChangePassword: uData.mustChangePassword || false,
+            ...orgClaims,
+          });
+        }),
+      );
+    } catch (syncErr) {
+      console.warn(
+        "Could not refresh custom claims after role update:",
+        roleId,
+        syncErr,
+      );
+    }
+  }
 
   await logAuditSafe({
     userId: context.auth!.uid,

@@ -11,6 +11,7 @@ import {
   FolderKanban,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
+import { resolveEffectivePermissions } from "../../utils/orgPermissions";
 import {
   ProcedureDefinition,
   WorkflowInstance,
@@ -46,20 +47,13 @@ export const AdminWorkflows: React.FC = () => {
   const isAr = lang === "ar";
   const currentUserId = currentUser?.userId || "";
 
-  const canManageProcedures = useMemo(() => {
-    if (!currentUser) return false;
-    if (currentUser.role === "ADMIN") return true;
-    const roleIds = currentUser.customRoleIds || [];
-    return roles.some(
-      (r) =>
-        r.isActive &&
-        roleIds.includes(r.roleId) &&
-        r.permissions?.canManageProcedures,
-    );
-  }, [currentUser, roles]);
-
+  const effectivePerms = useMemo(
+    () => resolveEffectivePermissions(currentUser, roles),
+    [currentUser, roles],
+  );
+  const canManageProcedures = effectivePerms.canManageProcedures;
   const canViewAllRequests =
-    currentUser?.role === "ADMIN" || canManageProcedures;
+    effectivePerms.canViewAllDepartments || canManageProcedures;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("catalog");
   const [searchQuery, setSearchQuery] = useState("");
@@ -141,6 +135,7 @@ export const AdminWorkflows: React.FC = () => {
     descriptionEn: string;
     fields: ProcedureDefinition["fields"];
     approvalSteps: ProcedureDefinition["approvalSteps"];
+    visibility?: ProcedureDefinition["visibility"];
   }) => {
     const res = await saveProcedure(payload);
     if (res.success) {
