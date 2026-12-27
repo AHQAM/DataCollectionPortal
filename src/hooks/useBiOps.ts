@@ -1,4 +1,8 @@
-import { biApi, SaveBiReportPayload } from "../services/biApi";
+import {
+  biApi,
+  SaveBiAlertRulePayload,
+  SaveBiReportPayload,
+} from "../services/biApi";
 import { logAudit } from "../utils/audit";
 
 function extractError(err: unknown, fallback: string): string {
@@ -125,6 +129,66 @@ export const useBiOps = () => {
         return {
           success: false,
           message: extractError(err, "Failed to send Executive BI Digest."),
+        };
+      }
+    },
+
+    saveBiAlertRule: async (
+      payload: SaveBiAlertRulePayload,
+    ): Promise<{ success: boolean; ruleId?: string; message?: string }> => {
+      try {
+        const res = await biApi.saveBiAlertRule(payload);
+        logAudit("BI_ALERT_RULE_SAVED", "BI_ALERT", res.ruleId, {
+          metricType: payload.metricType,
+          threshold: payload.threshold,
+        });
+        return { success: true, ruleId: res.ruleId };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to save BI alert rule."),
+        };
+      }
+    },
+
+    deleteBiAlertRule: async (
+      ruleId: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await biApi.deleteBiAlertRule(ruleId);
+        logAudit("BI_ALERT_RULE_DELETED", "BI_ALERT", ruleId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to delete BI alert rule."),
+        };
+      }
+    },
+
+    runBiAlertSweepNow: async (): Promise<{
+      success: boolean;
+      evaluated?: number;
+      triggered?: number;
+      skippedCooldown?: number;
+      message?: string;
+    }> => {
+      try {
+        const res = await biApi.runBiAlertSweepNow();
+        logAudit("BI_ALERT_SWEEP", "BI_ALERT", "MANUAL", {
+          evaluated: res.evaluated,
+          triggered: res.triggered,
+        });
+        return {
+          success: true,
+          evaluated: res.evaluated,
+          triggered: res.triggered,
+          skippedCooldown: res.skippedCooldown,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to evaluate BI alert rules."),
         };
       }
     },

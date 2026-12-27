@@ -1452,4 +1452,111 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("biAlertRules collection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "biAlertRules/RULE-1"), {
+          ruleId: "RULE-1",
+          nameAr: "تنبيه انخفاض التزام SLA",
+          nameEn: "Low SLA Compliance Alert",
+          metric: "slaCompliancePercent",
+          operator: "lt",
+          threshold: 80,
+          isActive: true,
+          createdBy: "admin-1",
+        });
+      });
+    });
+
+    it("allows ADMIN and users with canViewBi claim to read biAlertRules", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const biRepDb = testEnv
+        .authenticatedContext("rep-bi", {
+          role: "REP",
+          branchId: "branch-1",
+          canViewBi: true,
+        })
+        .firestore();
+      const biSupervisorDb = testEnv
+        .authenticatedContext("sup-bi", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+          canViewBi: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, biRepDb, biSupervisorDb]) {
+        await assertSucceeds(getDoc(doc(db, "biAlertRules/RULE-1")));
+        const snap = await assertSucceeds(
+          getDocs(collection(db, "biAlertRules")),
+        );
+        expect(snap.docs.map((d) => d.id)).toEqual(["RULE-1"]);
+      }
+    });
+
+    it("denies users without canViewBi and unauthenticated users from reading biAlertRules", async () => {
+      const plainRepDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const repBiFalseDb = testEnv
+        .authenticatedContext("rep-2", {
+          role: "REP",
+          branchId: "branch-1",
+          canViewBi: false,
+        })
+        .firestore();
+      const supervisorNoBiDb = testEnv
+        .authenticatedContext("sup-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [plainRepDb, repBiFalseDb, supervisorNoBiDb, unauthDb]) {
+        await assertFails(getDoc(doc(db, "biAlertRules/RULE-1")));
+        await assertFails(getDocs(collection(db, "biAlertRules")));
+      }
+    });
+
+    it("denies direct client writes (create, update, delete) to biAlertRules for everyone including ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const biUserDb = testEnv
+        .authenticatedContext("rep-bi", {
+          role: "REP",
+          canViewBi: true,
+        })
+        .firestore();
+      const plainRepDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP" })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [adminDb, biUserDb, plainRepDb, unauthDb]) {
+        await assertFails(
+          setDoc(doc(db, "biAlertRules/RULE-FORGED"), {
+            ruleId: "RULE-FORGED",
+            nameAr: "قاعدة مزورة",
+            nameEn: "Forged Rule",
+            isActive: true,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "biAlertRules/RULE-1"), {
+            isActive: false,
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "biAlertRules/RULE-1")));
+      }
+    });
+  });
 });

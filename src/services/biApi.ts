@@ -1,12 +1,29 @@
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../firebase";
 import {
+  BiAlertMetricType,
   BiChartType,
   BiDataSource,
   BiGroupBy,
   BiMetricAggregation,
   BiReportVisibility,
 } from "../types";
+
+export interface SaveBiAlertRulePayload {
+  ruleId?: string;
+  nameAr: string;
+  nameEn?: string;
+  metricType: BiAlertMetricType;
+  threshold: number;
+  fieldKey?: string | null;
+  departmentId?: string | null;
+  branchId?: string | null;
+  requestId?: string | null;
+  cooldownHours?: number;
+  recipientUserIds?: string[];
+  notifyDepartmentHead?: boolean;
+  isActive?: boolean;
+}
 
 export interface SaveBiReportPayload {
   reportId?: string;
@@ -122,6 +139,45 @@ export const biApi = {
         avgTurnaroundHours: number;
       }
     >(functions, "sendExecutiveBiDigestNow");
+    const res = await fn({});
+    return res.data;
+  },
+
+  saveBiAlertRule: async (
+    payload: SaveBiAlertRulePayload,
+  ): Promise<{ success: boolean; ruleId: string }> => {
+    const fn = httpsCallable<
+      SaveBiAlertRulePayload,
+      { success: boolean; ruleId: string }
+    >(functions, "saveBiAlertRule");
+    const res = await fn(payload);
+    return res.data;
+  },
+
+  deleteBiAlertRule: async (ruleId: string): Promise<{ success: boolean }> => {
+    const fn = httpsCallable<{ ruleId: string }, { success: boolean }>(
+      functions,
+      "deleteBiAlertRule",
+    );
+    const res = await fn({ ruleId });
+    return res.data;
+  },
+
+  runBiAlertSweepNow: async (): Promise<{
+    success: boolean;
+    evaluated: number;
+    triggered: number;
+    skippedCooldown: number;
+  }> => {
+    const fn = httpsCallable<
+      Record<string, never>,
+      {
+        success: boolean;
+        evaluated: number;
+        triggered: number;
+        skippedCooldown: number;
+      }
+    >(functions, "runBiAlertSweepNow");
     const res = await fn({});
     return res.data;
   },

@@ -15,6 +15,7 @@ import {
   CompanyAnnouncement,
   AnnouncementAcknowledgement,
   SavedBiReport,
+  BiAlertRule,
   AnalyticsSnapshot,
   RequestItem,
   RequestField,
@@ -53,6 +54,7 @@ export const useFirestoreSync = () => {
     (state) => state.setAnnouncementAcks,
   );
   const setSavedReports = useDataStore((state) => state.setSavedReports);
+  const setBiAlertRules = useDataStore((state) => state.setBiAlertRules);
   const setAnalyticsSnapshot = useDataStore(
     (state) => state.setAnalyticsSnapshot,
   );
@@ -508,6 +510,20 @@ export const useFirestoreSync = () => {
         )
       : () => {};
 
+    const unsubBiAlerts = canViewBi
+      ? onSnapshot(
+          collection(db, "biAlertRules"),
+          (snapshot) => {
+            const list: BiAlertRule[] = [];
+            snapshot.forEach((docSnap) =>
+              list.push(docSnap.data() as BiAlertRule),
+            );
+            setBiAlertRules(list);
+          },
+          (error) => console.error("Error listening to biAlertRules:", error),
+        )
+      : () => {};
+
     const delegationsCol = collection(db, "approvalDelegations");
     const delegationQueries =
       currentUser.role === "ADMIN"
@@ -599,6 +615,7 @@ export const useFirestoreSync = () => {
       unsubAnnouncements();
       unsubAnnouncementAcks();
       unsubSnapshot();
+      unsubBiAlerts();
     };
   }, [
     currentUser,
@@ -612,6 +629,7 @@ export const useFirestoreSync = () => {
     setAnnouncements,
     setAnnouncementAcks,
     setSavedReports,
+    setBiAlertRules,
     setAnalyticsSnapshot,
   ]);
 };

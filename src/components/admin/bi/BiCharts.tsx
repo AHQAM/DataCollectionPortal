@@ -18,6 +18,9 @@ interface BiChartsProps {
     rejected: number;
   };
   leaderboard: BiRepLeaderboardRow[];
+  onDrillBranch?: (branchId: string, label: string) => void;
+  onDrillDepartment?: (departmentId: string, label: string) => void;
+  onDrillUser?: (userId: string, label: string) => void;
 }
 
 export const BiCharts: React.FC<BiChartsProps> = ({
@@ -27,6 +30,9 @@ export const BiCharts: React.FC<BiChartsProps> = ({
   departmentComparison,
   workflowStatusBreakdown,
   leaderboard,
+  onDrillBranch,
+  onDrillDepartment,
+  onDrillUser,
 }) => {
   const isAr = lang === "ar";
 
@@ -317,7 +323,12 @@ export const BiCharts: React.FC<BiChartsProps> = ({
           ) : (
             <div className="space-y-3">
               {branchComparison.slice(0, 8).map((item) => (
-                <div key={item.id} className="space-y-1">
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => onDrillBranch?.(item.id, item.label)}
+                  className="w-full text-start space-y-1 p-1.5 -mx-1.5 rounded-lg hover:bg-purple-50/70 transition-colors cursor-pointer"
+                >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-700 truncate">
                       {item.label}
@@ -332,7 +343,7 @@ export const BiCharts: React.FC<BiChartsProps> = ({
                       style={{ width: `${item.percent}%` }}
                     />
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -356,7 +367,12 @@ export const BiCharts: React.FC<BiChartsProps> = ({
           ) : (
             <div className="space-y-3">
               {departmentComparison.slice(0, 8).map((item) => (
-                <div key={item.id} className="space-y-1">
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => onDrillDepartment?.(item.id, item.label)}
+                  className="w-full text-start space-y-1 p-1.5 -mx-1.5 rounded-lg hover:bg-emerald-50/70 transition-colors cursor-pointer"
+                >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-700 truncate">
                       {item.label}
@@ -371,7 +387,7 @@ export const BiCharts: React.FC<BiChartsProps> = ({
                       style={{ width: `${item.percent}%` }}
                     />
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -419,7 +435,11 @@ export const BiCharts: React.FC<BiChartsProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {leaderboard.map((row, idx) => (
-                  <tr key={row.userId} className="hover:bg-slate-50/70">
+                  <tr
+                    key={row.userId}
+                    onClick={() => onDrillUser?.(row.userId, row.userName)}
+                    className="hover:bg-purple-50/50 cursor-pointer"
+                  >
                     <td className="py-2.5 px-3 font-mono font-bold text-slate-400">
                       {idx + 1}
                     </td>

@@ -25,6 +25,7 @@ rules_version = '2';
 //   - approvalDelegations/{delegationId}: delegationId, delegatorUserId, delegatorNameAr, delegatorNameEn, delegateUserId, delegateNameAr, delegateNameEn, startsAt, endsAt, procedureIds, reason, isActive, createdBy, createdAt, updatedAt, revokedAt?, revokedBy? (server-managed writes via delegationManagement.ts)
 //   - analyticsSnapshots/{snapshotId}: snapshotId ('latest' | 'daily_YYYY-MM-DD'), dateKey, generatedAt, generatedBy, fieldMetrics, workflowMetrics, byBranch, byDepartment, updatedAt (server-managed writes via biManagement.ts)
 //   - savedReports/{reportId}: reportId, titleAr, titleEn, descriptionAr?, descriptionEn?, dataSource ('FIELD_CAMPAIGNS' | 'WORKFLOWS' | 'COMBINED'), chartType ('BAR' | 'TREND' | 'DONUT' | 'PIVOT'), sourceId?, groupBy ('branch' | 'department' | 'region' | 'status' | 'user' | 'date'), metricFieldKey?, metricAggregation ('count' | 'sum' | 'avg' | 'min' | 'max'), dateRangeDays, departmentId?, branchId?, visibility ('PRIVATE' | 'DEPARTMENT' | 'COMPANY'), createdBy, createdAt, updatedAt (server-managed writes via biManagement.ts)
+//   - biAlertRules/{ruleId}: BI KPI alert rule definitions (server-managed writes via saveBiAlertRule / deleteBiAlertRule / runBiAlertSweepNow)
 //   - announcements/{announcementId}: announcementId, titleAr, titleEn, bodyAr, bodyEn, category, priority, status ('Draft' | 'Published' | 'Archived'), isPinned, requireAcknowledgement, attachmentUrl?, attachmentName?, visibility, expiresAt?, ackCount, createdBy, createdByNameAr, createdByNameEn, createdAt, publishedAt?, updatedAt (server-managed writes via announcementManagement.ts)
 //   - announcementAcks/{ackId}: ackId, announcementId, userId, userNameAr, userNameEn, departmentId?, branchId?, acknowledgedAt (server-managed writes via announcementManagement.ts)
 //   - requests/{requestId}: requestId, status, branchId, targetBranches, targetRegions (server-managed writes)
@@ -404,6 +405,18 @@ service cloud.firestore {
         ));
 
       // Only trusted Cloud Functions (biManagement.ts) may mutate saved reports
+      allow write: if false;
+    }
+
+    // ============================================================
+    // BI ALERT RULES COLLECTION
+    // ============================================================
+    match /biAlertRules/{ruleId} {
+      // Admin and users with the canViewBi custom claim can read BI alert rules
+      allow read: if isAdmin() || canViewBi();
+
+      // Only trusted Cloud Functions (saveBiAlertRule / deleteBiAlertRule /
+      // runBiAlertSweepNow) may mutate BI alert rules
       allow write: if false;
     }
 

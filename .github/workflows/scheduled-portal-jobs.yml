@@ -8,10 +8,12 @@ on:
     - cron: "0 23 * * *"
     # Weekly Sunday 08:00 Asia/Riyadh (05:00 UTC) Executive BI KPI Digest
     - cron: "0 5 * * 0"
+    # Every 6 hours BI KPI threshold alert sweep
+    - cron: "0 */6 * * *"
   workflow_dispatch:
     inputs:
       job:
-        description: "Job to execute (sla, bi-snapshot, bi-digest, or both)"
+        description: "Job to execute (sla, bi-snapshot, bi-digest, bi-alerts, or both)"
         required: true
         default: "both"
         type: choice
@@ -20,6 +22,7 @@ on:
           - sla
           - bi-snapshot
           - bi-digest
+          - bi-alerts
 
 concurrency:
   group: scheduled-portal-jobs
@@ -67,3 +70,9 @@ jobs:
         env:
           GCLOUD_PROJECT: landsurvey-ebb3b
         run: cd firebase/functions && node scripts/run-scheduled-job.js bi-digest
+
+      - name: Evaluate Proactive BI KPI Alert Rules
+        if: (github.event_name == 'schedule' && github.event.schedule == '0 */6 * * *') || inputs.job == 'bi-alerts' || inputs.job == 'both'
+        env:
+          GCLOUD_PROJECT: landsurvey-ebb3b
+        run: cd firebase/functions && node scripts/run-scheduled-job.js bi-alerts

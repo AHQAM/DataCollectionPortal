@@ -122,6 +122,11 @@ export {
 } from "./biManagement";
 export { exportBiDataset } from "./biConnector";
 export { sendExecutiveBiDigestNow } from "./biDigestEngine";
+export {
+  saveBiAlertRule,
+  deleteBiAlertRule,
+  runBiAlertSweepNow,
+} from "./biAlertEngine";
 
 // Company Announcements, Policy Hub & Read Acknowledgements
 export {

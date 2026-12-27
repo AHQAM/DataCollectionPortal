@@ -9,6 +9,8 @@ import {
   Download,
   TrendingUp,
   Database,
+  Store,
+  BellRing,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { BiReportVisibility, SavedBiReport } from "../../types";
@@ -33,8 +35,18 @@ import { BiPhotoAuditTab } from "./bi/BiPhotoAuditTab";
 import { BiSavedReportsTab } from "./bi/BiSavedReportsTab";
 import { SaveBiReportModal } from "./bi/SaveBiReportModal";
 import { BiConnectorTab } from "./bi/BiConnectorTab";
+import { BiAlertsTab } from "./bi/BiAlertsTab";
+import { BiStoreScorecardTab } from "./bi/BiStoreScorecardTab";
+import { BiDrillDownContext, BiDrillDownDrawer } from "./bi/BiDrillDownDrawer";
 
-type BiActiveTab = "overview" | "pivot" | "photos" | "saved" | "connector";
+type BiActiveTab =
+  | "overview"
+  | "scorecard"
+  | "pivot"
+  | "photos"
+  | "alerts"
+  | "saved"
+  | "connector";
 
 export const AdminBiHub: React.FC = () => {
   const {
@@ -51,12 +63,16 @@ export const AdminBiHub: React.FC = () => {
     procedures,
     workflowInstances,
     savedReports,
+    biAlertRules,
     analyticsSnapshot,
     saveBiReport,
     deleteBiReport,
     rebuildAnalyticsSnapshot,
     exportBiDataset,
     sendExecutiveBiDigestNow,
+    saveBiAlertRule,
+    deleteBiAlertRule,
+    runBiAlertSweepNow,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -83,6 +99,7 @@ export const AdminBiHub: React.FC = () => {
   });
 
   const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [drillDown, setDrillDown] = useState<BiDrillDownContext | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -493,6 +510,19 @@ export const AdminBiHub: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => setActiveTab("scorecard")}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+            activeTab === "scorecard"
+              ? "bg-purple-900 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <Store className="w-3.5 h-3.5" />
+          <span>{isAr ? "تقييم المتاجر" : "Store Scorecard"}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab("pivot")}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
             activeTab === "pivot"
@@ -526,6 +556,30 @@ export const AdminBiHub: React.FC = () => {
               }`}
             >
               {photoItems.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("alerts")}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+            activeTab === "alerts"
+              ? "bg-purple-900 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <BellRing className="w-3.5 h-3.5" />
+          <span>{isAr ? "تنبيهات KPI" : "KPI Alerts"}</span>
+          {(biAlertRules || []).length > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                activeTab === "alerts"
+                  ? "bg-white text-purple-900"
+                  : "bg-amber-100 text-amber-900"
+              }`}
+            >
+              {(biAlertRules || []).length}
             </span>
           )}
         </button>
@@ -584,6 +638,71 @@ export const AdminBiHub: React.FC = () => {
             rejected: kpis.rejectedWorkflows,
           }}
           leaderboard={leaderboard}
+          onDrillBranch={(branchId, label) =>
+            setDrillDown({
+              title: isAr
+                ? `تفاصيل الفرع: ${label}`
+                : `Branch Details: ${label}`,
+              records: filteredRecords.filter((r) => r.branchId === branchId),
+              workflows: filteredWorkflows.filter(
+                (w) => w.branchId === branchId,
+              ),
+            })
+          }
+          onDrillDepartment={(deptId, label) =>
+            setDrillDown({
+              title: isAr
+                ? `تفاصيل القسم: ${label}`
+                : `Department Details: ${label}`,
+              records: [],
+              workflows: filteredWorkflows.filter(
+                (w) => (w.departmentId || "UNASSIGNED") === deptId,
+              ),
+            })
+          }
+          onDrillUser={(uid, label) =>
+            setDrillDown({
+              title: isAr
+                ? `نشاط الموظف: ${label}`
+                : `Employee Activity: ${label}`,
+              records: filteredRecords.filter((r) => r.assignedUserId === uid),
+              workflows: filteredWorkflows.filter((w) => w.requesterId === uid),
+            })
+          }
+        />
+      )}
+
+      {activeTab === "scorecard" && (
+        <BiStoreScorecardTab
+          lang={lang}
+          records={filteredRecords}
+          recordResponses={recordResponses}
+          branches={branches}
+          canExport={effectivePerms.canExportReports}
+          onSelectStore={(storeKey, storeName) =>
+            setDrillDown({
+              title: isAr
+                ? `سجل زيارات المتجر: ${storeName}`
+                : `Store Visit History: ${storeName}`,
+              records: filteredRecords.filter(
+                (r) => (r.targetId || r.targetName || r.recordId) === storeKey,
+              ),
+              workflows: [],
+            })
+          }
+        />
+      )}
+
+      {activeTab === "alerts" && (
+        <BiAlertsTab
+          lang={lang}
+          rules={biAlertRules || []}
+          departments={departments}
+          branches={branches}
+          requests={requests}
+          onSaveRule={saveBiAlertRule}
+          onDeleteRule={deleteBiAlertRule}
+          onRunSweepNow={runBiAlertSweepNow}
         />
       )}
 
@@ -641,6 +760,13 @@ export const AdminBiHub: React.FC = () => {
         lang={lang}
         canShareCompany={isAdmin || effectivePerms.canViewAllDepartments}
         onSave={handleSaveReport}
+      />
+
+      <BiDrillDownDrawer
+        lang={lang}
+        context={drillDown}
+        canExport={effectivePerms.canExportReports}
+        onClose={() => setDrillDown(null)}
       />
     </div>
   );

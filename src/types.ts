@@ -270,6 +270,34 @@ export type BiGroupBy =
 export type BiMetricAggregation = "count" | "sum" | "avg" | "min" | "max";
 export type BiReportVisibility = "PRIVATE" | "DEPARTMENT" | "COMPANY";
 
+export type BiAlertMetricType =
+  | "SLA_COMPLIANCE_BELOW"
+  | "OVERDUE_WORKFLOWS_ABOVE"
+  | "CAMPAIGN_COMPLETION_BELOW"
+  | "FIELD_NUMERIC_ABOVE"
+  | "FIELD_NUMERIC_BELOW";
+
+export interface BiAlertRule {
+  ruleId: string;
+  nameAr: string;
+  nameEn: string;
+  metricType: BiAlertMetricType;
+  threshold: number;
+  fieldKey?: string | null;
+  departmentId?: string | null;
+  branchId?: string | null;
+  requestId?: string | null;
+  cooldownHours: number;
+  recipientUserIds: string[];
+  notifyDepartmentHead: boolean;
+  isActive: boolean;
+  lastTriggeredAt?: string | null;
+  lastEvaluatedValue?: number | null;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface SavedBiReport {
   reportId: string;
   titleAr: string;

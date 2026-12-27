@@ -11,6 +11,7 @@ import {
   CompanyAnnouncement,
   AnnouncementAcknowledgement,
   SavedBiReport,
+  BiAlertRule,
   AnalyticsSnapshot,
   RequestItem,
   RequestField,
@@ -56,6 +57,9 @@ interface DataStore {
 
   savedReports: SavedBiReport[];
   setSavedReports: (reports: SavedBiReport[]) => void;
+
+  biAlertRules: BiAlertRule[];
+  setBiAlertRules: (rules: BiAlertRule[]) => void;
 
   analyticsSnapshot: AnalyticsSnapshot | null;
   setAnalyticsSnapshot: (snapshot: AnalyticsSnapshot | null) => void;
@@ -126,6 +130,9 @@ export const useDataStore = create<DataStore>((set) => ({
 
   savedReports: [],
   setSavedReports: (savedReports) => set({ savedReports }),
+
+  biAlertRules: [],
+  setBiAlertRules: (biAlertRules) => set({ biAlertRules }),
 
   analyticsSnapshot: null,
   setAnalyticsSnapshot: (analyticsSnapshot) => set({ analyticsSnapshot }),
