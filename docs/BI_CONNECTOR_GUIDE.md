@@ -12,7 +12,7 @@ From **BI & Analytics Hub → BI Connector**, authorized users (`ADMIN`, `canVie
 | `WORKFLOW_INSTANCES`  | `workflowInstances`  | BigQuery `NDJSON` / `CSV` | Approval SLA turnaround, department procedure volumes |
 | `ANALYTICS_SNAPSHOTS` | `analyticsSnapshots` | BigQuery `NDJSON` / `CSV` | Daily historical executive KPI time series            |
 
-- **Automated Daily Snapshots:** `rebuildAnalyticsSnapshotScheduled` runs every day at **02:00 (`Asia/Riyadh`)** via Cloud Scheduler and persists both `analyticsSnapshots/latest` and `analyticsSnapshots/daily_YYYY-MM-DD`.
+- **Automated Daily Snapshots:** `.github/workflows/scheduled-portal-jobs.yml` runs every day at **02:00 (`Asia/Riyadh`)** (plus hourly SLA sweeps) and persists both `analyticsSnapshots/latest` and `analyticsSnapshots/daily_YYYY-MM-DD`.
 - **BigQuery CLI Load Example:**
   ```bash
   bq load --source_format=NEWLINE_DELIMITED_JSON \

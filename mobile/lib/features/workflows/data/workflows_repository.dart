@@ -127,9 +127,10 @@ final publishedProceduresProvider = StreamProvider<List<ProcedureModel>>((ref) {
   return ref.watch(workflowsRepositoryProvider).watchPublishedProcedures();
 });
 
-final myWorkflowInstancesProvider =
-    StreamProvider<List<WorkflowInstanceModel>>((ref) {
-      final user = ref.watch(authControllerProvider).value;
-      if (user == null) return const Stream.empty();
-      return ref.watch(workflowsRepositoryProvider).watchMyWorkflows(user.uid);
-    });
+final myWorkflowInstancesProvider = StreamProvider<List<WorkflowInstanceModel>>(
+  (ref) {
+    final user = ref.watch(authControllerProvider).value;
+    if (user == null) return const Stream.empty();
+    return ref.watch(workflowsRepositoryProvider).watchMyWorkflows(user.uid);
+  },
+);

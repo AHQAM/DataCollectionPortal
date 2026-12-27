@@ -1,0 +1,60 @@
+name: Scheduled Portal Jobs (SLA & BI Snapshots)
+
+on:
+  schedule:
+    # Hourly workflow SLA overdue reminders & auto-escalations
+    - cron: "0 * * * *"
+    # Nightly 02:00 Asia/Riyadh (23:00 UTC) consolidated BI analytics snapshot
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Job to execute (sla, bi-snapshot, or both)"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - sla
+          - bi-snapshot
+
+concurrency:
+  group: scheduled-portal-jobs
+  cancel-in-progress: false
+
+jobs:
+  run-scheduled-jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase/functions/package-lock.json
+
+      - name: Install and build Functions
+        run: cd firebase/functions && npm ci && npm run build
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LANDSURVEY_EBB3B }}
+
+      - name: Run Workflow SLA Sweep & Escalations
+        if: github.event_name == 'schedule' || inputs.job == 'sla' || inputs.job == 'both'
+        env:
+          GCLOUD_PROJECT: landsurvey-ebb3b
+        run: cd firebase/functions && node scripts/run-scheduled-job.js sla
+
+      - name: Run Nightly BI Analytics Snapshot
+        if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || inputs.job == 'bi-snapshot' || inputs.job == 'both'
+        env:
+          GCLOUD_PROJECT: landsurvey-ebb3b
+        run: cd firebase/functions && node scripts/run-scheduled-job.js bi-snapshot

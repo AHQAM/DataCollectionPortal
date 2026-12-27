@@ -1,5 +1,4 @@
 import { FieldValue } from "firebase-admin/firestore";
-import { onSchedule } from "firebase-functions/v2/scheduler";
 import { db } from "./config/db";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { logAuditSafe } from "./auditLogger";
@@ -229,21 +228,6 @@ export async function processWorkflowSlaSweep(
 
   return summary;
 }
-
-/**
- * Scheduled Gen 2 Cloud Function: runs every hour to send overdue reminders & process SLA escalations.
- */
-export const checkWorkflowSlaScheduled = onSchedule(
-  {
-    schedule: "every 60 minutes",
-    memory: "256MiB",
-    timeoutSeconds: 120,
-  },
-  async () => {
-    const summary = await processWorkflowSlaSweep();
-    console.log("[WorkflowSLA] Scheduled sweep completed:", summary);
-  },
-);
 
 /**
  * Manual trigger callable for Admins / Procedure Managers to execute an immediate SLA sweep.

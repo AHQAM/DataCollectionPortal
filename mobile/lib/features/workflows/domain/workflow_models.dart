@@ -58,9 +58,8 @@ class ProcedureFieldModel {
         ? rawOpts
               .whereType<Map>()
               .map(
-                (o) => ProcedureFieldOption.fromMap(
-                  Map<String, dynamic>.from(o),
-                ),
+                (o) =>
+                    ProcedureFieldOption.fromMap(Map<String, dynamic>.from(o)),
               )
               .toList()
         : <ProcedureFieldOption>[];
@@ -106,7 +105,9 @@ class ApprovalStepModel {
       nameAr: (map['nameAr'] ?? 'مرحلة').toString(),
       nameEn: (map['nameEn'] ?? 'Step').toString(),
       approverType: (map['approverType'] ?? 'DIRECT_MANAGER').toString(),
-      slaHours: map['slaHours'] is num ? (map['slaHours'] as num).toInt() : null,
+      slaHours: map['slaHours'] is num
+          ? (map['slaHours'] as num).toInt()
+          : null,
       allowReturnForEdit: map['allowReturnForEdit'] != false,
       requireCommentOnReject: map['requireCommentOnReject'] != false,
     );
@@ -159,11 +160,15 @@ class ProcedureModel {
       descriptionAr: (data['descriptionAr'] ?? '').toString(),
       descriptionEn: (data['descriptionEn'] ?? '').toString(),
       status: (data['status'] ?? 'Draft').toString(),
-      fields: rawFields
-          .whereType<Map>()
-          .map((f) => ProcedureFieldModel.fromMap(Map<String, dynamic>.from(f)))
-          .toList()
-        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)),
+      fields:
+          rawFields
+              .whereType<Map>()
+              .map(
+                (f) =>
+                    ProcedureFieldModel.fromMap(Map<String, dynamic>.from(f)),
+              )
+              .toList()
+            ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)),
       approvalSteps: rawSteps
           .whereType<Map>()
           .map((s) => ApprovalStepModel.fromMap(Map<String, dynamic>.from(s)))
@@ -174,8 +179,9 @@ class ProcedureModel {
   String localizedTitle(bool isArabic) =>
       isArabic ? titleAr : (titleEn.isNotEmpty ? titleEn : titleAr);
 
-  String localizedDescription(bool isArabic) =>
-      isArabic ? descriptionAr : (descriptionEn.isNotEmpty ? descriptionEn : descriptionAr);
+  String localizedDescription(bool isArabic) => isArabic
+      ? descriptionAr
+      : (descriptionEn.isNotEmpty ? descriptionEn : descriptionAr);
 }
 
 class ApprovalActionEntryModel {
@@ -311,9 +317,8 @@ class WorkflowInstanceModel {
       approvalHistory: rawHistory
           .whereType<Map>()
           .map(
-            (h) => ApprovalActionEntryModel.fromMap(
-              Map<String, dynamic>.from(h),
-            ),
+            (h) =>
+                ApprovalActionEntryModel.fromMap(Map<String, dynamic>.from(h)),
           )
           .toList(),
       submittedAt: _parseTimestamp(data['submittedAt'] ?? data['createdAt']),

@@ -108,10 +108,7 @@ export {
   resubmitWorkflowInstance,
   cancelWorkflowInstance,
 } from "./workflowEngine";
-export {
-  checkWorkflowSlaScheduled,
-  runWorkflowSlaCheckNow,
-} from "./workflowSlaEngine";
+export { runWorkflowSlaCheckNow } from "./workflowSlaEngine";
 
 // BI Reporting Hub & Analytics Snapshots
 export {
@@ -119,7 +116,4 @@ export {
   deleteBiReport,
   rebuildAnalyticsSnapshot,
 } from "./biManagement";
-export {
-  rebuildAnalyticsSnapshotScheduled,
-  exportBiDataset,
-} from "./biConnector";
+export { exportBiDataset } from "./biConnector";

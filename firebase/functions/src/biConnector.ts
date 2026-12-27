@@ -1,9 +1,7 @@
-import { onSchedule } from "firebase-functions/v2/scheduler";
 import { db } from "./config/db";
 import { onCallGen2, HttpsError } from "./config/gen2";
 import { logAuditSafe } from "./auditLogger";
 import { USER_ROLES } from "./roles";
-import { buildAndPersistAnalyticsSnapshot } from "./biManagement";
 
 const VALID_DATASETS = [
   "FIELD_RECORDS",
@@ -98,22 +96,6 @@ function isWithinDays(iso: unknown, days: number, nowMs: number): boolean {
   if (Number.isNaN(ts)) return false;
   return ts >= nowMs - days * 24 * 60 * 60 * 1000;
 }
-
-/**
- * Scheduled Gen 2 Cloud Function: builds daily BigQuery-ready analytics snapshot every night at 02:00.
- */
-export const rebuildAnalyticsSnapshotScheduled = onSchedule(
-  {
-    schedule: "every day 02:00",
-    timeZone: "Asia/Riyadh",
-    memory: "256MiB",
-    timeoutSeconds: 180,
-  },
-  async () => {
-    const res = await buildAndPersistAnalyticsSnapshot("SYSTEM_SCHEDULER");
-    console.log("[BI Scheduler] Daily analytics snapshot created:", res);
-  },
-);
 
 /**
  * exportBiDataset — exports normalized BigQuery-ready NDJSON or formula-safe Power BI / Looker CSV

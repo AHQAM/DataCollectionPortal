@@ -111,8 +111,7 @@ class _SubmitProcedureScreenState extends ConsumerState<SubmitProcedureScreen> {
             ),
             DropdownMenuItem(value: 'no', child: Text(isArabic ? 'لا' : 'No')),
           ],
-          validator: (v) =>
-              field.isRequired && (v == null || v.isEmpty)
+          validator: (v) => field.isRequired && (v == null || v.isEmpty)
               ? (isArabic ? 'هذا الحقل مطلوب' : 'Required')
               : null,
           onChanged: (v) => setState(() => _values[field.fieldKey] = v),
@@ -140,8 +139,7 @@ class _SubmitProcedureScreenState extends ConsumerState<SubmitProcedureScreen> {
                 ),
               )
               .toList(),
-          validator: (v) =>
-              field.isRequired && (v == null || v.isEmpty)
+          validator: (v) => field.isRequired && (v == null || v.isEmpty)
               ? (isArabic ? 'هذا الحقل مطلوب' : 'Required')
               : null,
           onChanged: (v) => setState(() => _values[field.fieldKey] = v),
@@ -166,8 +164,7 @@ class _SubmitProcedureScreenState extends ConsumerState<SubmitProcedureScreen> {
                   star <= ratingVal ? Icons.star : Icons.star_border,
                   color: Colors.amber.shade700,
                 ),
-                onPressed: () =>
-                    setState(() => _values[field.fieldKey] = star),
+                onPressed: () => setState(() => _values[field.fieldKey] = star),
               );
             }),
           ),
@@ -237,9 +234,9 @@ class _SubmitProcedureScreenState extends ConsumerState<SubmitProcedureScreen> {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Text(
                   widget.procedure!.localizedDescription(isArabic),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey.shade700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey.shade700),
                 ),
               ),
             ..._fields.map((f) => _buildFieldWidget(f, isArabic)),

@@ -20,9 +20,7 @@ class WorkflowsHubScreen extends ConsumerWidget {
     final instancesAsync = ref.watch(myWorkflowInstancesProvider);
 
     final pendingCount =
-        instancesAsync.value
-            ?.where((inst) => inst.isPendingFor(uid))
-            .length ??
+        instancesAsync.value?.where((inst) => inst.isPendingFor(uid)).length ??
         0;
 
     return DefaultTabController(

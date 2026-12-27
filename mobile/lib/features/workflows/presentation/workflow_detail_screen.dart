@@ -97,7 +97,8 @@ class _WorkflowDetailScreenState extends ConsumerState<WorkflowDetailScreen> {
     final canApprove =
         inst.status == 'PendingApproval' && (isAdmin || inst.isPendingFor(uid));
     final canCancel =
-        (inst.status == 'PendingApproval' || inst.status == 'ReturnedForEdit') &&
+        (inst.status == 'PendingApproval' ||
+            inst.status == 'ReturnedForEdit') &&
         (isAdmin || inst.requesterId == uid);
     final canResubmit =
         inst.status == 'ReturnedForEdit' && inst.requesterId == uid;
