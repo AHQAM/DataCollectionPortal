@@ -6,16 +6,19 @@ import {
   CustomRole,
   Department,
   EscalationActionType,
+  ProcedureField,
   User,
 } from "../../../types";
 import {
   APPROVER_TYPE_OPTIONS,
   ESCALATION_ACTION_OPTIONS,
 } from "./workflowConstants";
+import { StepConditionEditor } from "./StepConditionEditor";
 
 interface ApprovalStepsEditorProps {
   lang: "ar" | "en";
   steps: ApprovalStepDefinition[];
+  fields?: ProcedureField[];
   departments: Department[];
   roles: CustomRole[];
   users: User[];
@@ -28,6 +31,7 @@ interface ApprovalStepsEditorProps {
 export const ApprovalStepsEditor: React.FC<ApprovalStepsEditorProps> = ({
   lang,
   steps,
+  fields = [],
   departments,
   roles,
   users,
@@ -350,6 +354,17 @@ export const ApprovalStepsEditor: React.FC<ApprovalStepsEditorProps> = ({
                   </select>
                 )}
               </div>
+
+              {/* Conditional Routing Rule Builder */}
+              <StepConditionEditor
+                lang={lang}
+                stepIdx={idx}
+                fields={fields}
+                condition={step.condition}
+                onChange={(nextCond) =>
+                  onUpdateStep(idx, { condition: nextCond })
+                }
+              />
             </div>
           ))}
         </div>

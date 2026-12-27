@@ -1,5 +1,6 @@
 import {
   ApproverType,
+  ConditionOperator,
   EscalationActionType,
   WorkflowActionType,
   WorkflowStatus,
@@ -67,8 +68,36 @@ export const WORKFLOW_ACTION_LABELS: Record<
     en: "Auto-Escalated (SLA)",
     colorClass: "text-rose-700",
   },
+  AUTO_SKIPPED: {
+    ar: "تخطي تلقائي (شرط)",
+    en: "Auto-Skipped (Condition)",
+    colorClass: "text-slate-500",
+  },
   CANCELLED: { ar: "إلغاء", en: "Cancelled", colorClass: "text-slate-600" },
 };
+
+export const CONDITION_OPERATOR_OPTIONS: Array<{
+  value: ConditionOperator;
+  labelAr: string;
+  labelEn: string;
+}> = [
+  { value: "eq", labelAr: "يساوي (=)", labelEn: "Equals (=)" },
+  { value: "neq", labelAr: "لا يساوي (≠)", labelEn: "Not Equals (≠)" },
+  { value: "gt", labelAr: "أكبر من (>)", labelEn: "Greater Than (>)" },
+  {
+    value: "gte",
+    labelAr: "أكبر أو يساوي (≥)",
+    labelEn: "Greater or Equal (≥)",
+  },
+  { value: "lt", labelAr: "أقل من (<)", labelEn: "Less Than (<)" },
+  { value: "lte", labelAr: "أقل أو يساوي (≤)", labelEn: "Less or Equal (≤)" },
+  {
+    value: "in",
+    labelAr: "ضمن القائمة (مفصول بفاصلة)",
+    labelEn: "In List (comma-separated)",
+  },
+  { value: "contains", labelAr: "يحتوي على", labelEn: "Contains" },
+];
 
 export const ESCALATION_ACTION_OPTIONS: Array<{
   value: EscalationActionType;

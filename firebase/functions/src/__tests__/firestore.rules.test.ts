@@ -1049,4 +1049,144 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("approvalDelegations collection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "approvalDelegations/DEL-1"), {
+          delegationId: "DEL-1",
+          delegatorUserId: "delegator-1",
+          delegateUserId: "delegate-1",
+          startsAt: "2026-12-27T00:00:00.000Z",
+          endsAt: "2026-12-31T23:59:59.000Z",
+          procedureIds: [],
+          reason: "Annual leave",
+          isActive: true,
+        });
+        await setDoc(doc(firestore, "approvalDelegations/DEL-2"), {
+          delegationId: "DEL-2",
+          delegatorUserId: "delegator-2",
+          delegateUserId: "delegate-2",
+          startsAt: "2026-12-27T00:00:00.000Z",
+          endsAt: "2026-12-31T23:59:59.000Z",
+          procedureIds: ["PROC_PUBLISHED"],
+          reason: "Business travel",
+          isActive: true,
+        });
+      });
+    });
+
+    it("allows the delegator to read their own delegation", async () => {
+      const delegatorDb = testEnv
+        .authenticatedContext("delegator-1", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+        })
+        .firestore();
+
+      await assertSucceeds(
+        getDoc(doc(delegatorDb, "approvalDelegations/DEL-1")),
+      );
+      const snap = await assertSucceeds(
+        getDocs(
+          query(
+            collection(delegatorDb, "approvalDelegations"),
+            where("delegatorUserId", "==", "delegator-1"),
+          ),
+        ),
+      );
+      expect(snap.docs.map((d) => d.id)).toEqual(["DEL-1"]);
+    });
+
+    it("allows the delegate to read a delegation assigned to them", async () => {
+      const delegateDb = testEnv
+        .authenticatedContext("delegate-1", {
+          role: "REP",
+          departmentId: "SALES",
+        })
+        .firestore();
+
+      await assertSucceeds(
+        getDoc(doc(delegateDb, "approvalDelegations/DEL-1")),
+      );
+      const snap = await assertSucceeds(
+        getDocs(
+          query(
+            collection(delegateDb, "approvalDelegations"),
+            where("delegateUserId", "==", "delegate-1"),
+          ),
+        ),
+      );
+      expect(snap.docs.map((d) => d.id)).toEqual(["DEL-1"]);
+    });
+
+    it("denies unrelated and unauthenticated users from reading another user's delegation", async () => {
+      const unrelatedDb = testEnv
+        .authenticatedContext("other-user", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+          canApprove: true,
+          canViewAllDepartments: true,
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [unrelatedDb, unauthDb]) {
+        await assertFails(getDoc(doc(db, "approvalDelegations/DEL-1")));
+        await assertFails(getDocs(collection(db, "approvalDelegations")));
+      }
+      await assertFails(
+        getDocs(
+          query(
+            collection(unrelatedDb, "approvalDelegations"),
+            where("delegatorUserId", "==", "delegator-1"),
+          ),
+        ),
+      );
+    });
+
+    it("allows ADMIN to read any delegation", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+
+      await assertSucceeds(getDoc(doc(adminDb, "approvalDelegations/DEL-1")));
+      await assertSucceeds(getDoc(doc(adminDb, "approvalDelegations/DEL-2")));
+      const allSnap = await assertSucceeds(
+        getDocs(collection(adminDb, "approvalDelegations")),
+      );
+      expect(allSnap.docs.map((d) => d.id).sort()).toEqual(["DEL-1", "DEL-2"]);
+    });
+
+    it("denies direct client writes (create, update, delete) for everyone including ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const delegatorDb = testEnv
+        .authenticatedContext("delegator-1", { role: "SUPERVISOR" })
+        .firestore();
+      const delegateDb = testEnv
+        .authenticatedContext("delegate-1", { role: "REP" })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [adminDb, delegatorDb, delegateDb, unauthDb]) {
+        await assertFails(
+          setDoc(doc(db, "approvalDelegations/DEL-FORGED"), {
+            delegationId: "DEL-FORGED",
+            delegatorUserId: "delegator-1",
+            delegateUserId: "delegate-1",
+            isActive: true,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "approvalDelegations/DEL-1"), {
+            isActive: false,
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "approvalDelegations/DEL-1")));
+      }
+    });
+  });
 });

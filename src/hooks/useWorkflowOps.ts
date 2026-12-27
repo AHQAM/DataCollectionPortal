@@ -219,5 +219,50 @@ export const useWorkflowOps = () => {
         };
       }
     },
+
+    saveApprovalDelegation: async (payload: {
+      delegationId?: string;
+      delegatorUserId?: string;
+      delegateUserId: string;
+      startsAt: string;
+      endsAt: string;
+      procedureIds?: string[];
+      reason?: string;
+      isActive?: boolean;
+    }): Promise<{
+      success: boolean;
+      delegationId?: string;
+      message?: string;
+    }> => {
+      try {
+        const res = await workflowApi.saveApprovalDelegation(payload);
+        logAudit("DELEGATION_SAVED", "WORKFLOW", res.delegationId, {
+          delegateUserId: payload.delegateUserId,
+          startsAt: payload.startsAt,
+          endsAt: payload.endsAt,
+        });
+        return { success: true, delegationId: res.delegationId };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to save delegation."),
+        };
+      }
+    },
+
+    revokeApprovalDelegation: async (
+      delegationId: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.revokeApprovalDelegation(delegationId);
+        logAudit("DELEGATION_REVOKED", "WORKFLOW", delegationId, {});
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to revoke delegation."),
+        };
+      }
+    },
   };
 };

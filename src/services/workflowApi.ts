@@ -105,4 +105,25 @@ export const workflowApi = {
       escalated: number;
     };
   },
+
+  saveApprovalDelegation: async (payload: {
+    delegationId?: string;
+    delegatorUserId?: string;
+    delegateUserId: string;
+    startsAt: string;
+    endsAt: string;
+    procedureIds?: string[];
+    reason?: string;
+    isActive?: boolean;
+  }) => {
+    const fn = httpsCallable(functions, "saveApprovalDelegation");
+    const res = await fn(payload);
+    return res.data as { success: boolean; delegationId: string };
+  },
+
+  revokeApprovalDelegation: async (delegationId: string) => {
+    const fn = httpsCallable(functions, "revokeApprovalDelegation");
+    const res = await fn({ delegationId });
+    return res.data as { success: boolean };
+  },
 };

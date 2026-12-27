@@ -7,6 +7,7 @@ import {
   CustomRole,
   ProcedureDefinition,
   WorkflowInstance,
+  ApprovalDelegation,
   SavedBiReport,
   AnalyticsSnapshot,
   RequestItem,
@@ -41,6 +42,9 @@ interface DataStore {
 
   workflowInstances: WorkflowInstance[];
   setWorkflowInstances: (instances: WorkflowInstance[]) => void;
+
+  approvalDelegations: ApprovalDelegation[];
+  setApprovalDelegations: (delegations: ApprovalDelegation[]) => void;
 
   savedReports: SavedBiReport[];
   setSavedReports: (reports: SavedBiReport[]) => void;
@@ -102,6 +106,9 @@ export const useDataStore = create<DataStore>((set) => ({
 
   workflowInstances: [],
   setWorkflowInstances: (workflowInstances) => set({ workflowInstances }),
+
+  approvalDelegations: [],
+  setApprovalDelegations: (approvalDelegations) => set({ approvalDelegations }),
 
   savedReports: [],
   setSavedReports: (savedReports) => set({ savedReports }),

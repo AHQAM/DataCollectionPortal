@@ -109,6 +109,10 @@ export {
   cancelWorkflowInstance,
 } from "./workflowEngine";
 export { runWorkflowSlaCheckNow } from "./workflowSlaEngine";
+export {
+  saveApprovalDelegation,
+  revokeApprovalDelegation,
+} from "./delegationManagement";
 
 // BI Reporting Hub & Analytics Snapshots
 export {

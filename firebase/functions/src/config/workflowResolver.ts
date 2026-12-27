@@ -1,6 +1,10 @@
 import { db } from "./db";
 import { HttpsError } from "./gen2";
 import { USER_ROLES } from "../roles";
+import {
+  StepConditionGroup,
+  sanitizeStepCondition,
+} from "./workflowConditionEngine";
 
 export const VALID_APPROVER_TYPES = [
   "DIRECT_MANAGER",
@@ -52,6 +56,7 @@ export interface ApprovalStepDefinition {
   escalateAfterHours?: number | null;
   escalationAction?: EscalationActionType;
   escalationUserId?: string | null;
+  condition?: StepConditionGroup | null;
   allowReturnForEdit: boolean;
   requireCommentOnReject: boolean;
 }
@@ -292,6 +297,8 @@ export function sanitizeApprovalSteps(raw: unknown): ApprovalStepDefinition[] {
       );
     }
 
+    const condition = sanitizeStepCondition(s.condition);
+
     return {
       stepOrder: idx + 1,
       nameAr,
@@ -304,6 +311,7 @@ export function sanitizeApprovalSteps(raw: unknown): ApprovalStepDefinition[] {
       escalateAfterHours,
       escalationAction,
       escalationUserId,
+      ...(condition ? { condition } : {}),
       allowReturnForEdit: s.allowReturnForEdit !== false,
       requireCommentOnReject: s.requireCommentOnReject !== false,
     };
@@ -422,4 +430,108 @@ export async function resolveStepApprovers(
   }
 
   return Array.from(approvers);
+}
+
+/**
+ * Resolves active Out-of-Office (OOO) approval delegations for a list of approver IDs.
+ * Includes cycle protection (max 5 hops) so circular delegations never loop infinitely.
+ * Returns final approver IDs plus a map `{ delegateUserId: originalDelegatorUserId }`.
+ */
+export async function applyActiveDelegations(
+  approverIds: string[],
+  procedureId: string | null = null,
+  nowMs: number = Date.now(),
+): Promise<{
+  approverIds: string[];
+  delegatedFromMap: Record<string, string>;
+}> {
+  if (approverIds.length === 0) {
+    return { approverIds: [], delegatedFromMap: {} };
+  }
+
+  const finalSet = new Set<string>();
+  const delegatedFromMap: Record<string, string> = {};
+
+  for (const originalId of approverIds) {
+    let currentId = originalId;
+    const visited = new Set<string>([originalId]);
+
+    for (let hop = 0; hop < 5; hop++) {
+      let snapDocs: Array<{ data: () => Record<string, unknown> | undefined }> =
+        [];
+      try {
+        const snap = await db
+          .collection("approvalDelegations")
+          .where("delegatorUserId", "==", currentId)
+          .where("isActive", "==", true)
+          .limit(10)
+          .get();
+        if (snap && Array.isArray(snap.docs)) {
+          snapDocs = snap.docs;
+        }
+      } catch {
+        break;
+      }
+
+      const activeMatch = snapDocs
+        .map((d) => d.data())
+        .find((del): del is Record<string, unknown> => {
+          if (!del || del.isActive !== true) return false;
+          const startsMs =
+            typeof del.startsAt === "string" ? Date.parse(del.startsAt) : NaN;
+          const endsMs =
+            typeof del.endsAt === "string" ? Date.parse(del.endsAt) : NaN;
+          if (Number.isNaN(startsMs) || Number.isNaN(endsMs)) return false;
+          if (nowMs < startsMs || nowMs > endsMs) return false;
+
+          const scopedProcs = Array.isArray(del.procedureIds)
+            ? del.procedureIds.filter((p): p is string => typeof p === "string")
+            : [];
+          if (
+            scopedProcs.length > 0 &&
+            procedureId &&
+            !scopedProcs.includes(procedureId)
+          ) {
+            return false;
+          }
+          return (
+            typeof del.delegateUserId === "string" &&
+            del.delegateUserId.trim().length > 0
+          );
+        });
+
+      if (!activeMatch) break;
+      const nextId = String(activeMatch.delegateUserId).trim();
+      if (visited.has(nextId)) break;
+      visited.add(nextId);
+      currentId = nextId;
+    }
+
+    finalSet.add(currentId);
+    if (currentId !== originalId && !delegatedFromMap[currentId]) {
+      delegatedFromMap[currentId] = originalId;
+    }
+  }
+
+  return {
+    approverIds: Array.from(finalSet),
+    delegatedFromMap,
+  };
+}
+
+export async function resolveStepApproversWithDelegations(
+  step: ApprovalStepDefinition,
+  requesterData: Record<string, unknown>,
+  procedureDepartmentId: string | null,
+  procedureId: string | null = null,
+): Promise<{
+  approverIds: string[];
+  delegatedFromMap: Record<string, string>;
+}> {
+  const baseIds = await resolveStepApprovers(
+    step,
+    requesterData,
+    procedureDepartmentId,
+  );
+  return applyActiveDelegations(baseIds, procedureId);
 }

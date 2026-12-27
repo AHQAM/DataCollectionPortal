@@ -11,6 +11,7 @@ import {
   CustomRole,
   ProcedureDefinition,
   WorkflowInstance,
+  ApprovalDelegation,
   SavedBiReport,
   AnalyticsSnapshot,
   RequestItem,
@@ -41,6 +42,9 @@ export const useFirestoreSync = () => {
   const setProcedures = useDataStore((state) => state.setProcedures);
   const setWorkflowInstances = useDataStore(
     (state) => state.setWorkflowInstances,
+  );
+  const setApprovalDelegations = useDataStore(
+    (state) => state.setApprovalDelegations,
   );
   const setSavedReports = useDataStore((state) => state.setSavedReports);
   const setAnalyticsSnapshot = useDataStore(
@@ -498,10 +502,47 @@ export const useFirestoreSync = () => {
         )
       : () => {};
 
+    const delegationsCol = collection(db, "approvalDelegations");
+    const delegationQueries =
+      currentUser.role === "ADMIN"
+        ? [delegationsCol]
+        : [
+            query(
+              delegationsCol,
+              where("delegatorUserId", "==", currentUser.userId),
+            ),
+            query(
+              delegationsCol,
+              where("delegateUserId", "==", currentUser.userId),
+            ),
+          ];
+
+    const delegationSnapshots = new Map<number, ApprovalDelegation[]>();
+    const unsubDelegations = delegationQueries.map((delQuery, idx) =>
+      onSnapshot(
+        delQuery,
+        (snapshot) => {
+          const list: ApprovalDelegation[] = [];
+          snapshot.forEach((docSnap) =>
+            list.push(docSnap.data() as ApprovalDelegation),
+          );
+          delegationSnapshots.set(idx, list);
+          const merged = new Map<string, ApprovalDelegation>();
+          delegationSnapshots.forEach((items) =>
+            items.forEach((d) => merged.set(d.delegationId, d)),
+          );
+          setApprovalDelegations(Array.from(merged.values()));
+        },
+        (error) =>
+          console.error("Error listening to approvalDelegations:", error),
+      ),
+    );
+
     return () => {
       unsubProcedures();
       unsubWorkflows.forEach((unsub) => unsub());
       unsubSavedReports.forEach((unsub) => unsub());
+      unsubDelegations.forEach((unsub) => unsub());
       unsubSnapshot();
     };
   }, [
@@ -512,6 +553,7 @@ export const useFirestoreSync = () => {
     canViewBi,
     setProcedures,
     setWorkflowInstances,
+    setApprovalDelegations,
     setSavedReports,
     setAnalyticsSnapshot,
   ]);

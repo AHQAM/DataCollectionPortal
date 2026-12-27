@@ -402,6 +402,7 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
           <ApprovalStepsEditor
             lang={lang}
             steps={approvalSteps}
+            fields={fields}
             departments={departments}
             roles={roles}
             users={users}

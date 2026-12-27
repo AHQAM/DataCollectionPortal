@@ -10,9 +10,49 @@ import {
   ProcedureField,
   ProcedureVisibility,
   computeSlaDueAt,
-  resolveStepApprovers,
+  resolveStepApproversWithDelegations,
   validateFormDataAgainstFields,
 } from "./config/workflowResolver";
+import { evaluateStepCondition } from "./config/workflowConditionEngine";
+
+interface SkippedHistoryEntry {
+  stepIndex: number;
+  stepNameAr: string;
+  stepNameEn: string;
+  actorId: string;
+  actorNameAr: string;
+  actorNameEn: string;
+  action: "AUTO_SKIPPED";
+  comment: string;
+  timestamp: string;
+}
+
+function findNextMatchingStep(
+  steps: ApprovalStepDefinition[],
+  startIndex: number,
+  formData: Record<string, unknown>,
+  nowIso: string,
+): { matchedIndex: number | null; skippedEntries: SkippedHistoryEntry[] } {
+  const skippedEntries: SkippedHistoryEntry[] = [];
+  for (let i = startIndex; i < steps.length; i++) {
+    const step = steps[i];
+    if (evaluateStepCondition(step.condition, formData)) {
+      return { matchedIndex: i, skippedEntries };
+    }
+    skippedEntries.push({
+      stepIndex: i,
+      stepNameAr: step.nameAr || `المرحلة ${i + 1}`,
+      stepNameEn: step.nameEn || `Step ${i + 1}`,
+      actorId: "SYSTEM",
+      actorNameAr: "محرك القواعد التلقائي",
+      actorNameEn: "Rule Engine",
+      action: "AUTO_SKIPPED",
+      comment: "تم تخطي المرحلة لعدم تحقق الشرط | Condition not met",
+      timestamp: nowIso,
+    });
+  }
+  return { matchedIndex: null, skippedEntries };
+}
 
 type WorkflowAction = "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
 
@@ -188,29 +228,44 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
     : [];
 
   const validFormData = validateFormDataAgainstFields(formData, fields);
+  const nowIso = new Date().toISOString();
 
   let status: "PendingApproval" | "Approved" = "Approved";
+  let currentStepIndex = 0;
   let currentApproverIds: string[] = [];
+  let delegatedFromMap: Record<string, string> = {};
   let slaDueAt: string | null = null;
 
-  if (approvalSteps.length > 0) {
-    const firstStep = approvalSteps[0];
-    currentApproverIds = await resolveStepApprovers(
-      firstStep,
+  const { matchedIndex, skippedEntries } = findNextMatchingStep(
+    approvalSteps,
+    0,
+    validFormData,
+    nowIso,
+  );
+
+  if (matchedIndex !== null) {
+    const targetStep = approvalSteps[matchedIndex];
+    const resolved = await resolveStepApproversWithDelegations(
+      targetStep,
       userData,
       proc.departmentId || null,
+      proc.procedureId || procDoc.id,
     );
+    currentApproverIds = resolved.approverIds;
+    delegatedFromMap = resolved.delegatedFromMap;
     if (currentApproverIds.length === 0) {
       throw new HttpsError(
         "failed-precondition",
-        `تعذر تحديد المعتمد للمرحلة الأولى (${firstStep.nameAr}). يرجى ضبط التسلسل الإداري أو مدير القسم أولاً. | Could not resolve an approver for step 1 (${firstStep.nameEn}). Please configure manager/department head first.`,
+        `تعذر تحديد المعتمد للمرحلة (${targetStep.nameAr}). يرجى ضبط التسلسل الإداري أو مدير القسم أولاً. | Could not resolve an approver for step ${matchedIndex + 1} (${targetStep.nameEn}). Please configure manager/department head first.`,
       );
     }
+    currentStepIndex = matchedIndex;
     status = "PendingApproval";
-    slaDueAt = computeSlaDueAt(firstStep.slaHours);
+    slaDueAt = computeSlaDueAt(targetStep.slaHours);
+  } else if (approvalSteps.length > 0) {
+    currentStepIndex = approvalSteps.length;
   }
 
-  const nowIso = new Date().toISOString();
   const instanceId = `WF-${uuidv4().substring(0, 10).toUpperCase()}`;
   const referenceNo = `${proc.code || "PROC"}-${new Date().getFullYear()}-${instanceId.slice(-6)}`;
   const requesterNameAr = String(
@@ -218,7 +273,9 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
   );
   const requesterNameEn = String(userData.userNameEn || requesterNameAr);
 
-  const participantIds = Array.from(new Set([uid, ...currentApproverIds]));
+  const participantIds = Array.from(
+    new Set([uid, ...currentApproverIds, ...Object.values(delegatedFromMap)]),
+  );
   const initialHistory = [
     {
       stepIndex: -1,
@@ -231,6 +288,7 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
       comment: typeof comment === "string" ? comment.trim().slice(0, 1000) : "",
       timestamp: nowIso,
     },
+    ...skippedEntries,
   ];
 
   await db
@@ -255,8 +313,9 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
       attachments: sanitizeAttachments(attachments),
       fieldsSnapshot: fields,
       approvalStepsSnapshot: approvalSteps,
-      currentStepIndex: 0,
+      currentStepIndex,
       currentApproverIds,
+      delegatedFromMap,
       participantIds,
       slaDueAt,
       approvalHistory: initialHistory,
@@ -375,33 +434,55 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
   const curIdx =
     typeof preData.currentStepIndex === "number" ? preData.currentStepIndex : 0;
 
-  // Pre-resolve next step approvers outside the transaction if approving a non-final step
+  const nowIso = new Date().toISOString();
+
+  // Pre-resolve next matching conditional step & approvers (with OOO delegations) outside transaction
+  let preResolvedNextStepIdx: number | null = null;
   let preResolvedNextApprovers: string[] = [];
+  let preResolvedNextDelegationMap: Record<string, string> = {};
+  let preSkippedEntries: SkippedHistoryEntry[] = [];
+
   if (action === "APPROVE" && curIdx + 1 < steps.length) {
-    const reqUserDoc = await db
-      .collection("users")
-      .doc(preData.requesterId)
-      .get();
-    const reqUserData = reqUserDoc.exists
-      ? (reqUserDoc.data() as Record<string, unknown>)
-      : {
-          branchId: preData.branchId,
-          departmentId: preData.requesterDepartmentId,
-        };
-    preResolvedNextApprovers = await resolveStepApprovers(
-      steps[curIdx + 1],
-      reqUserData,
-      preData.departmentId || null,
+    const preFormData =
+      preData.formData && typeof preData.formData === "object"
+        ? (preData.formData as Record<string, unknown>)
+        : {};
+    const { matchedIndex, skippedEntries } = findNextMatchingStep(
+      steps,
+      curIdx + 1,
+      preFormData,
+      nowIso,
     );
-    if (preResolvedNextApprovers.length === 0) {
-      throw new HttpsError(
-        "failed-precondition",
-        `تعذر تحديد المعتمد للمرحلة التالية (${steps[curIdx + 1].nameAr}). | Could not resolve approver for next step (${steps[curIdx + 1].nameEn}).`,
+    preSkippedEntries = skippedEntries;
+    preResolvedNextStepIdx = matchedIndex;
+
+    if (matchedIndex !== null) {
+      const reqUserDoc = await db
+        .collection("users")
+        .doc(preData.requesterId)
+        .get();
+      const reqUserData = reqUserDoc.exists
+        ? (reqUserDoc.data() as Record<string, unknown>)
+        : {
+            branchId: preData.branchId,
+            departmentId: preData.requesterDepartmentId,
+          };
+      const resolved = await resolveStepApproversWithDelegations(
+        steps[matchedIndex],
+        reqUserData,
+        preData.departmentId || null,
+        preData.procedureId || null,
       );
+      preResolvedNextApprovers = resolved.approverIds;
+      preResolvedNextDelegationMap = resolved.delegatedFromMap;
+      if (preResolvedNextApprovers.length === 0) {
+        throw new HttpsError(
+          "failed-precondition",
+          `تعذر تحديد المعتمد للمرحلة التالية (${steps[matchedIndex].nameAr}). | Could not resolve approver for next step (${steps[matchedIndex].nameEn}).`,
+        );
+      }
     }
   }
-
-  const nowIso = new Date().toISOString();
 
   const txResult = await db.runTransaction(async (tx) => {
     const snap = await tx.get(instanceRef);
@@ -463,6 +544,12 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
       REASSIGN: "REASSIGNED",
     };
 
+    const existingDelegationMap: Record<string, string> =
+      inst.delegatedFromMap && typeof inst.delegatedFromMap === "object"
+        ? (inst.delegatedFromMap as Record<string, string>)
+        : {};
+    const delegatedFromUserId = existingDelegationMap[actorId] || null;
+
     history.push({
       stepIndex: stepIdx,
       stepNameAr: step?.nameAr || `المرحلة ${stepIdx + 1}`,
@@ -476,27 +563,37 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
           ? `${cleanComment ? cleanComment + " — " : ""}→ ${reassignTargetName}`
           : cleanComment,
       ...(cleanSignature ? { signatureDataUrl: cleanSignature } : {}),
+      ...(delegatedFromUserId ? { delegatedFromUserId } : {}),
       timestamp: nowIso,
     });
 
     let nextStatus = inst.status;
     let nextStepIndex = stepIdx;
     let nextApprovers: string[] = currentApprovers;
+    let nextDelegatedFromMap: Record<string, string> = existingDelegationMap;
     let nextSlaDueAt: string | null = inst.slaDueAt || null;
     let completedAt: string | null = null;
     let notifyTargets: string[] = [];
 
     if (action === "APPROVE") {
-      if (stepIdx + 1 < txSteps.length) {
-        nextStepIndex = stepIdx + 1;
+      if (preSkippedEntries.length > 0) {
+        history.push(...preSkippedEntries);
+      }
+      if (preResolvedNextStepIdx !== null) {
+        nextStepIndex = preResolvedNextStepIdx;
         nextApprovers = preResolvedNextApprovers;
+        nextDelegatedFromMap = preResolvedNextDelegationMap;
         nextApprovers.forEach((id) => participants.add(id));
+        Object.values(nextDelegatedFromMap).forEach((id) =>
+          participants.add(id),
+        );
         nextSlaDueAt = computeSlaDueAt(txSteps[nextStepIndex].slaHours);
         nextStatus = "PendingApproval";
         notifyTargets = nextApprovers;
       } else {
         nextStatus = "Approved";
         nextApprovers = [];
+        nextDelegatedFromMap = {};
         nextSlaDueAt = null;
         completedAt = nowIso;
         notifyTargets = [inst.requesterId];
@@ -504,17 +601,20 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
     } else if (action === "REJECT") {
       nextStatus = "Rejected";
       nextApprovers = [];
+      nextDelegatedFromMap = {};
       nextSlaDueAt = null;
       completedAt = nowIso;
       notifyTargets = [inst.requesterId];
     } else if (action === "RETURN") {
       nextStatus = "ReturnedForEdit";
       nextApprovers = [];
+      nextDelegatedFromMap = {};
       nextSlaDueAt = null;
       notifyTargets = [inst.requesterId];
     } else if (action === "REASSIGN") {
       const targetId = String(targetApproverId).trim();
       nextApprovers = [targetId];
+      nextDelegatedFromMap = {};
       participants.add(targetId);
       notifyTargets = [targetId];
     }
@@ -523,6 +623,7 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
       status: nextStatus,
       currentStepIndex: nextStepIndex,
       currentApproverIds: nextApprovers,
+      delegatedFromMap: nextDelegatedFromMap,
       participantIds: Array.from(participants),
       slaDueAt: nextSlaDueAt,
       approvalHistory: history,
@@ -622,7 +723,15 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
     : [];
   const stepIdx =
     typeof preInst.currentStepIndex === "number" ? preInst.currentStepIndex : 0;
-  const step = steps[stepIdx];
+  const nowIso = new Date().toISOString();
+
+  const { matchedIndex, skippedEntries } = findNextMatchingStep(
+    steps,
+    stepIdx,
+    validFormData,
+    nowIso,
+  );
+  const targetStep = matchedIndex !== null ? steps[matchedIndex] : undefined;
 
   const reqUserDoc = await db.collection("users").doc(uid).get();
   const reqUserData = reqUserDoc.exists
@@ -632,21 +741,28 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
         departmentId: preInst.requesterDepartmentId,
       };
 
-  const approvers = step
-    ? await resolveStepApprovers(
-        step,
+  const resolvedResubmit = targetStep
+    ? await resolveStepApproversWithDelegations(
+        targetStep,
         reqUserData,
         preInst.departmentId || null,
+        preInst.procedureId || null,
       )
-    : [];
-  if (step && approvers.length === 0) {
+    : { approverIds: [], delegatedFromMap: {} };
+  const approvers = resolvedResubmit.approverIds;
+  const delegatedFromMap = resolvedResubmit.delegatedFromMap;
+
+  if (targetStep && approvers.length === 0) {
     throw new HttpsError(
       "failed-precondition",
       "تعذر تحديد المعتمد لإعادة التوجيه. | Could not resolve approver on resubmission.",
     );
   }
 
-  const nowIso = new Date().toISOString();
+  const nextStatus: "PendingApproval" | "Approved" = targetStep
+    ? "PendingApproval"
+    : "Approved";
+
   const inst = await db.runTransaction(async (tx) => {
     const snap = await tx.get(instanceRef);
     if (!snap.exists) {
@@ -680,9 +796,16 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
       comment: typeof comment === "string" ? comment.trim().slice(0, 1000) : "",
       timestamp: nowIso,
     });
+    if (skippedEntries.length > 0) {
+      history.push(...skippedEntries);
+    }
 
     const participants = Array.from(
-      new Set([...(current.participantIds || []), ...approvers]),
+      new Set([
+        ...(current.participantIds || []),
+        ...approvers,
+        ...Object.values(delegatedFromMap),
+      ]),
     );
 
     tx.update(instanceRef, {
@@ -690,10 +813,13 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
       ...(attachments !== undefined
         ? { attachments: sanitizeAttachments(attachments) }
         : {}),
-      status: "PendingApproval",
+      status: nextStatus,
+      currentStepIndex: matchedIndex !== null ? matchedIndex : steps.length,
       currentApproverIds: approvers,
+      delegatedFromMap,
       participantIds: participants,
-      slaDueAt: computeSlaDueAt(step?.slaHours ?? null),
+      slaDueAt: computeSlaDueAt(targetStep?.slaHours ?? null),
+      completedAt: nextStatus === "Approved" ? nowIso : null,
       approvalHistory: history,
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -720,7 +846,7 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
     entityId: instanceRef.id,
   });
 
-  return { success: true, status: "PendingApproval" };
+  return { success: true, status: nextStatus };
 });
 
 /**

@@ -61,6 +61,20 @@ export type EscalationActionType =
   | "ESCALATE_TO_DEPT_HEAD"
   | "ESCALATE_TO_USER";
 
+export type ConditionOperator =
+  "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "in" | "contains";
+
+export interface StepConditionRule {
+  fieldKey: string;
+  operator: ConditionOperator;
+  value: string | number | boolean;
+}
+
+export interface StepConditionGroup {
+  combinator: "ALL" | "ANY";
+  rules: StepConditionRule[];
+}
+
 export interface ProcedureField {
   fieldKey: string;
   labelAr: string;
@@ -87,6 +101,7 @@ export interface ApprovalStepDefinition {
   escalateAfterHours?: number | null;
   escalationAction?: EscalationActionType;
   escalationUserId?: string | null;
+  condition?: StepConditionGroup | null;
   allowReturnForEdit: boolean;
   requireCommentOnReject: boolean;
 }
@@ -128,7 +143,26 @@ export type WorkflowActionType =
   | "REASSIGNED"
   | "RESUBMITTED"
   | "ESCALATED"
+  | "AUTO_SKIPPED"
   | "CANCELLED";
+
+export interface ApprovalDelegation {
+  delegationId: string;
+  delegatorUserId: string;
+  delegatorNameAr?: string;
+  delegatorNameEn?: string;
+  delegateUserId: string;
+  delegateNameAr?: string;
+  delegateNameEn?: string;
+  startsAt: string;
+  endsAt: string;
+  procedureIds: string[];
+  reason?: string;
+  isActive: boolean;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export interface WorkflowAttachment {
   id: string;
@@ -149,6 +183,7 @@ export interface ApprovalActionEntry {
   action: WorkflowActionType;
   comment?: string;
   signatureDataUrl?: string | null;
+  delegatedFromUserId?: string | null;
   timestamp: string;
 }
 
@@ -173,6 +208,7 @@ export interface WorkflowInstance {
   approvalStepsSnapshot: ApprovalStepDefinition[];
   currentStepIndex: number;
   currentApproverIds: string[];
+  delegatedFromMap?: Record<string, string>;
   participantIds: string[];
   slaDueAt?: string | null;
   isOverdue?: boolean;

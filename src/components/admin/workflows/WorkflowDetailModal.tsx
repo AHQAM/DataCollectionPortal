@@ -427,6 +427,11 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
                   </div>
                   <div className="text-[11px] text-slate-600">
                     {isAr ? entry.actorNameAr : entry.actorNameEn}
+                    {entry.delegatedFromUserId && (
+                      <span className="ms-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        {isAr ? "بتفويض OOO" : "Via OOO Delegation"}
+                      </span>
+                    )}
                   </div>
                   {entry.comment && (
                     <div className="text-[11px] bg-slate-50 border border-slate-100 rounded-lg p-2 text-slate-700">

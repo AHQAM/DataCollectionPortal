@@ -11,6 +11,7 @@ import {
   FolderKanban,
   BellRing,
   Sparkles,
+  UserCheck,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { resolveEffectivePermissions } from "../../utils/orgPermissions";
@@ -26,6 +27,7 @@ import { SubmitProcedureModal } from "./workflows/SubmitProcedureModal";
 import { WorkflowDetailModal } from "./workflows/WorkflowDetailModal";
 import { ProcedureTemplatePickerModal } from "./workflows/ProcedureTemplatePickerModal";
 import { ProcedureTemplate } from "./workflows/procedureTemplates";
+import { DelegationModal } from "./workflows/DelegationModal";
 
 type ActiveTab = "catalog" | "inbox" | "my_requests" | "all";
 
@@ -38,6 +40,7 @@ export const AdminWorkflows: React.FC = () => {
     users,
     procedures,
     workflowInstances,
+    approvalDelegations,
     saveProcedure,
     publishProcedure,
     archiveProcedure,
@@ -47,6 +50,8 @@ export const AdminWorkflows: React.FC = () => {
     resubmitWorkflowInstance,
     cancelWorkflowInstance,
     runWorkflowSlaCheckNow,
+    saveApprovalDelegation,
+    revokeApprovalDelegation,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -85,6 +90,18 @@ export const AdminWorkflows: React.FC = () => {
     null,
   );
   const [runningSla, setRunningSla] = useState(false);
+  const [delegationModalOpen, setDelegationModalOpen] = useState(false);
+
+  const activeDelegationCount = useMemo(() => {
+    const nowMs = Date.now();
+    return (approvalDelegations || []).filter(
+      (d) =>
+        d.isActive &&
+        Date.parse(d.endsAt) > nowMs &&
+        (d.delegatorUserId === currentUserId ||
+          d.delegateUserId === currentUserId),
+    ).length;
+  }, [approvalDelegations, currentUserId]);
 
   const inboxInstances = useMemo(
     () =>
@@ -338,47 +355,63 @@ export const AdminWorkflows: React.FC = () => {
           </p>
         </div>
 
-        {canManageProcedures && (
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <button
-              type="button"
-              disabled={runningSla}
-              onClick={handleRunSlaSweep}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold cursor-pointer disabled:opacity-50"
-            >
-              <BellRing className="w-4 h-4 text-amber-600" />
-              <span>
-                {runningSla
-                  ? isAr
-                    ? "جاري فحص SLA..."
-                    : "Checking SLA..."
-                  : isAr
-                    ? "فحص وتصعيد SLA الآن"
-                    : "Run SLA Check"}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setDelegationModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-extrabold cursor-pointer"
+          >
+            <UserCheck className="w-4 h-4 text-indigo-600" />
+            <span>{isAr ? "تفويض OOO" : "OOO Delegation"}</span>
+            {activeDelegationCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px]">
+                {activeDelegationCount}
               </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTemplatePickerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 text-xs font-extrabold cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-purple-700" />
-              <span>{isAr ? "قوالب جاهزة" : "Starter Templates"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingProcedure(null);
-                setSelectedTemplate(null);
-                setBuilderOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white text-xs font-extrabold shadow-sm cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{isAr ? "بناء إجراء جديد" : "New Procedure"}</span>
-            </button>
-          </div>
-        )}
+            )}
+          </button>
+
+          {canManageProcedures && (
+            <>
+              <button
+                type="button"
+                disabled={runningSla}
+                onClick={handleRunSlaSweep}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                <BellRing className="w-4 h-4 text-amber-600" />
+                <span>
+                  {runningSla
+                    ? isAr
+                      ? "جاري فحص SLA..."
+                      : "Checking SLA..."
+                    : isAr
+                      ? "فحص وتصعيد SLA الآن"
+                      : "Run SLA Check"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTemplatePickerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 text-xs font-extrabold cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-purple-700" />
+                <span>{isAr ? "قوالب جاهزة" : "Starter Templates"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingProcedure(null);
+                  setSelectedTemplate(null);
+                  setBuilderOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{isAr ? "بناء إجراء جديد" : "New Procedure"}</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Feedback Banner */}
@@ -677,6 +710,40 @@ export const AdminWorkflows: React.FC = () => {
         onAct={handleWorkflowAction}
         onCancel={handleCancelWorkflow}
         onOpenResubmit={(inst) => setResubmittingInstance(inst)}
+      />
+
+      <DelegationModal
+        isOpen={delegationModalOpen}
+        onClose={() => setDelegationModalOpen(false)}
+        lang={lang}
+        currentUser={currentUser}
+        users={users}
+        procedures={procedures}
+        delegations={approvalDelegations || []}
+        onSaveDelegation={async (payload) => {
+          const res = await saveApprovalDelegation(payload);
+          if (res.success) {
+            notify(
+              "success",
+              isAr
+                ? "تم تفعيل تفويض الاعتمادات بنجاح."
+                : "Approval delegation activated.",
+            );
+          }
+          return res;
+        }}
+        onRevokeDelegation={async (delegationId) => {
+          const res = await revokeApprovalDelegation(delegationId);
+          notify(
+            res.success ? "success" : "error",
+            res.success
+              ? isAr
+                ? "تم إلغاء التفويض."
+                : "Delegation revoked."
+              : res.message || "Revoke failed.",
+          );
+          return res;
+        }}
       />
     </div>
   );
