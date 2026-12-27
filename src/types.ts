@@ -161,6 +161,67 @@ export interface WorkflowInstance {
   updatedAt?: string;
 }
 
+export type BiDataSource = "FIELD_CAMPAIGNS" | "WORKFLOWS" | "COMBINED";
+export type BiChartType = "BAR" | "TREND" | "DONUT" | "PIVOT";
+export type BiGroupBy =
+  "branch" | "department" | "region" | "status" | "user" | "date";
+export type BiMetricAggregation = "count" | "sum" | "avg" | "min" | "max";
+export type BiReportVisibility = "PRIVATE" | "DEPARTMENT" | "COMPANY";
+
+export interface SavedBiReport {
+  reportId: string;
+  titleAr: string;
+  titleEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  dataSource: BiDataSource;
+  chartType: BiChartType;
+  sourceId?: string | null;
+  groupBy: BiGroupBy;
+  metricFieldKey?: string | null;
+  metricAggregation: BiMetricAggregation;
+  dateRangeDays: number;
+  departmentId?: string | null;
+  branchId?: string | null;
+  visibility: BiReportVisibility;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AnalyticsSnapshot {
+  snapshotId: string;
+  dateKey: string;
+  generatedAt: string;
+  generatedBy: string;
+  fieldMetrics: {
+    activeCampaigns: number;
+    totalRecords: number;
+    completedRecords: number;
+    submittedRecords: number;
+    pendingRecords: number;
+    completionPercent: number;
+  };
+  workflowMetrics: {
+    publishedProcedures: number;
+    totalWorkflows: number;
+    approvedWorkflows: number;
+    pendingWorkflows: number;
+    rejectedWorkflows: number;
+    returnedWorkflows: number;
+    overdueWorkflows: number;
+    slaCompliancePercent: number;
+    avgTurnaroundHours: number;
+  };
+  byBranch: Array<{ branchId: string; total: number; completed: number }>;
+  byDepartment: Array<{
+    departmentId: string;
+    total: number;
+    approved: number;
+    pending: number;
+  }>;
+}
+
 export interface UserPermissions {
   canManageUsers: boolean;
   canManageRequests: boolean;

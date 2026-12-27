@@ -30,6 +30,7 @@
   "nav": {
     "dashboard": "Dashboard",
     "workflows": "Procedures & Approvals",
+    "biHub": "BI & Analytics Hub",
     "requests": "Requests & Forms",
     "organization": "Organization & Roles",
     "branches": "Branches & Regions",

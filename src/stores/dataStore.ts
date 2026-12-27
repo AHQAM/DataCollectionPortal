@@ -7,6 +7,8 @@ import {
   CustomRole,
   ProcedureDefinition,
   WorkflowInstance,
+  SavedBiReport,
+  AnalyticsSnapshot,
   RequestItem,
   RequestField,
   Assignment,
@@ -39,6 +41,12 @@ interface DataStore {
 
   workflowInstances: WorkflowInstance[];
   setWorkflowInstances: (instances: WorkflowInstance[]) => void;
+
+  savedReports: SavedBiReport[];
+  setSavedReports: (reports: SavedBiReport[]) => void;
+
+  analyticsSnapshot: AnalyticsSnapshot | null;
+  setAnalyticsSnapshot: (snapshot: AnalyticsSnapshot | null) => void;
 
   requests: RequestItem[];
   setRequests: (requests: RequestItem[]) => void;
@@ -94,6 +102,12 @@ export const useDataStore = create<DataStore>((set) => ({
 
   workflowInstances: [],
   setWorkflowInstances: (workflowInstances) => set({ workflowInstances }),
+
+  savedReports: [],
+  setSavedReports: (savedReports) => set({ savedReports }),
+
+  analyticsSnapshot: null,
+  setAnalyticsSnapshot: (analyticsSnapshot) => set({ analyticsSnapshot }),
 
   requests: [],
   setRequests: (requests) => set({ requests }),

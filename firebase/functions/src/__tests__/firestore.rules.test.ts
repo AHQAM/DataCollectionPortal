@@ -696,4 +696,357 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("analyticsSnapshots collection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "analyticsSnapshots/latest"), {
+          snapshotId: "latest",
+          dateKey: "2026-12-27",
+          generatedAt: "2026-12-27T08:00:00.000Z",
+          generatedBy: "admin-1",
+          fieldMetrics: {
+            activeCampaigns: 2,
+            totalRecords: 100,
+            completedRecords: 80,
+            submittedRecords: 10,
+            pendingRecords: 10,
+            completionPercent: 90,
+          },
+          workflowMetrics: {
+            publishedProcedures: 5,
+            totalWorkflows: 20,
+            approvedWorkflows: 15,
+            pendingWorkflows: 4,
+            rejectedWorkflows: 1,
+            returnedWorkflows: 0,
+            overdueWorkflows: 1,
+            slaCompliancePercent: 75,
+            avgTurnaroundHours: 4.5,
+          },
+          byBranch: [],
+          byDepartment: [],
+        });
+      });
+    });
+
+    it("allows ADMIN, SUPERVISOR, and users with canViewBi claim to read analytics snapshots", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const supervisorDb = testEnv
+        .authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const biRepDb = testEnv
+        .authenticatedContext("rep-bi", {
+          role: "REP",
+          branchId: "branch-1",
+          canViewBi: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, supervisorDb, biRepDb]) {
+        await assertSucceeds(getDoc(doc(db, "analyticsSnapshots/latest")));
+        const snap = await assertSucceeds(
+          getDocs(collection(db, "analyticsSnapshots")),
+        );
+        expect(snap.docs.map((d) => d.id)).toEqual(["latest"]);
+      }
+    });
+
+    it("denies plain REP (without canViewBi) and unauthenticated users from reading analytics snapshots", async () => {
+      const plainRepDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const repBiFalseDb = testEnv
+        .authenticatedContext("rep-2", {
+          role: "REP",
+          branchId: "branch-1",
+          canViewBi: false,
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [plainRepDb, repBiFalseDb, unauthDb]) {
+        await assertFails(getDoc(doc(db, "analyticsSnapshots/latest")));
+        await assertFails(getDocs(collection(db, "analyticsSnapshots")));
+      }
+    });
+
+    it("denies direct client writes (create, update, delete) to analyticsSnapshots even by ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const supervisorDb = testEnv
+        .authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const biRepDb = testEnv
+        .authenticatedContext("rep-bi", {
+          role: "REP",
+          canViewBi: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, supervisorDb, biRepDb]) {
+        await assertFails(
+          setDoc(doc(db, "analyticsSnapshots/daily_2026-12-27"), {
+            snapshotId: "daily_2026-12-27",
+            dateKey: "2026-12-27",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "analyticsSnapshots/latest"), {
+            dateKey: "2099-01-01",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "analyticsSnapshots/latest")));
+      }
+    });
+  });
+
+  describe("savedReports collection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "savedReports/REP-PRIVATE-1"), {
+          reportId: "REP-PRIVATE-1",
+          titleAr: "تقرير خاص",
+          titleEn: "Private Report",
+          visibility: "PRIVATE",
+          departmentId: "SALES",
+          createdBy: "owner-1",
+        });
+        await setDoc(doc(firestore, "savedReports/REP-COMPANY-1"), {
+          reportId: "REP-COMPANY-1",
+          titleAr: "تقرير الشركة",
+          titleEn: "Company Report",
+          visibility: "COMPANY",
+          departmentId: "SALES",
+          createdBy: "admin-1",
+        });
+        await setDoc(doc(firestore, "savedReports/REP-DEPT-SALES"), {
+          reportId: "REP-DEPT-SALES",
+          titleAr: "تقرير المبيعات",
+          titleEn: "Sales Dept Report",
+          visibility: "DEPARTMENT",
+          departmentId: "SALES",
+          createdBy: "owner-1",
+        });
+        await setDoc(doc(firestore, "savedReports/REP-DEPT-HR"), {
+          reportId: "REP-DEPT-HR",
+          titleAr: "تقرير الموارد البشرية",
+          titleEn: "HR Dept Report",
+          visibility: "DEPARTMENT",
+          departmentId: "HR",
+          createdBy: "hr-owner",
+        });
+        await setDoc(doc(firestore, "savedReports/REP-DEPT-NULL"), {
+          reportId: "REP-DEPT-NULL",
+          titleAr: "تقرير بدون قسم",
+          titleEn: "Null Dept Report",
+          visibility: "DEPARTMENT",
+          departmentId: null,
+          createdBy: "other-owner",
+        });
+        await setDoc(doc(firestore, "savedReports/REP-DEPT-EMPTY"), {
+          reportId: "REP-DEPT-EMPTY",
+          titleAr: "تقرير قسم فارغ",
+          titleEn: "Empty Dept Report",
+          visibility: "DEPARTMENT",
+          departmentId: "",
+          createdBy: "other-owner",
+        });
+      });
+    });
+
+    it("allows private report owner to read own report and denies non-owners", async () => {
+      const ownerDb = testEnv
+        .authenticatedContext("owner-1", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+        })
+        .firestore();
+      const sameDeptOtherDb = testEnv
+        .authenticatedContext("sup-other", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+          canViewBi: true,
+        })
+        .firestore();
+
+      await assertSucceeds(getDoc(doc(ownerDb, "savedReports/REP-PRIVATE-1")));
+      const ownQuery = await assertSucceeds(
+        getDocs(
+          query(
+            collection(ownerDb, "savedReports"),
+            where("createdBy", "==", "owner-1"),
+          ),
+        ),
+      );
+      expect(ownQuery.docs.map((d) => d.id).sort()).toEqual([
+        "REP-DEPT-SALES",
+        "REP-PRIVATE-1",
+      ]);
+
+      await assertFails(
+        getDoc(doc(sameDeptOtherDb, "savedReports/REP-PRIVATE-1")),
+      );
+      await assertFails(getDocs(collection(sameDeptOtherDb, "savedReports")));
+    });
+
+    it("allows authenticated users to read COMPANY reports and denies unauthenticated access", async () => {
+      const repDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          departmentId: "FINANCE",
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertSucceeds(getDoc(doc(repDb, "savedReports/REP-COMPANY-1")));
+      const companyQuery = await assertSucceeds(
+        getDocs(
+          query(
+            collection(repDb, "savedReports"),
+            where("visibility", "==", "COMPANY"),
+          ),
+        ),
+      );
+      expect(companyQuery.docs.map((d) => d.id)).toEqual(["REP-COMPANY-1"]);
+
+      await assertFails(getDoc(doc(unauthDb, "savedReports/REP-COMPANY-1")));
+      await assertFails(
+        getDocs(
+          query(
+            collection(unauthDb, "savedReports"),
+            where("visibility", "==", "COMPANY"),
+          ),
+        ),
+      );
+    });
+
+    it("scopes DEPARTMENT reports strictly to matching non-empty departmentId", async () => {
+      const salesUserDb = testEnv
+        .authenticatedContext("sales-member", {
+          role: "REP",
+          departmentId: "SALES",
+        })
+        .firestore();
+      const hrUserDb = testEnv
+        .authenticatedContext("hr-member", {
+          role: "REP",
+          departmentId: "HR",
+        })
+        .firestore();
+      const nullDeptUserDb = testEnv
+        .authenticatedContext("null-dept-user", {
+          role: "SUPERVISOR",
+          departmentId: null,
+        })
+        .firestore();
+      const emptyDeptUserDb = testEnv
+        .authenticatedContext("empty-dept-user", {
+          role: "SUPERVISOR",
+          departmentId: "",
+        })
+        .firestore();
+
+      // Same non-empty department can get and query
+      await assertSucceeds(
+        getDoc(doc(salesUserDb, "savedReports/REP-DEPT-SALES")),
+      );
+      const salesDeptQuery = await assertSucceeds(
+        getDocs(
+          query(
+            collection(salesUserDb, "savedReports"),
+            where("visibility", "==", "DEPARTMENT"),
+            where("departmentId", "==", "SALES"),
+          ),
+        ),
+      );
+      expect(salesDeptQuery.docs.map((d) => d.id)).toEqual(["REP-DEPT-SALES"]);
+
+      // Different department is denied
+      await assertFails(getDoc(doc(hrUserDb, "savedReports/REP-DEPT-SALES")));
+      await assertFails(getDoc(doc(salesUserDb, "savedReports/REP-DEPT-HR")));
+
+      // Null or empty departmentId must NOT match null or empty departmentId reports
+      await assertFails(
+        getDoc(doc(nullDeptUserDb, "savedReports/REP-DEPT-NULL")),
+      );
+      await assertFails(
+        getDoc(doc(emptyDeptUserDb, "savedReports/REP-DEPT-EMPTY")),
+      );
+      await assertFails(getDoc(doc(salesUserDb, "savedReports/REP-DEPT-NULL")));
+    });
+
+    it("allows ADMIN and users with canViewAllDepartments to read all saved reports", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const execDb = testEnv
+        .authenticatedContext("exec-1", {
+          role: "REP",
+          canViewAllDepartments: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, execDb]) {
+        await assertSucceeds(getDoc(doc(db, "savedReports/REP-PRIVATE-1")));
+        await assertSucceeds(getDoc(doc(db, "savedReports/REP-DEPT-HR")));
+        await assertSucceeds(getDoc(doc(db, "savedReports/REP-COMPANY-1")));
+        const allSnap = await assertSucceeds(
+          getDocs(collection(db, "savedReports")),
+        );
+        expect(allSnap.docs.map((d) => d.id).sort()).toEqual([
+          "REP-COMPANY-1",
+          "REP-DEPT-EMPTY",
+          "REP-DEPT-HR",
+          "REP-DEPT-NULL",
+          "REP-DEPT-SALES",
+          "REP-PRIVATE-1",
+        ]);
+      }
+    });
+
+    it("denies direct client writes (create, update, delete) to savedReports even by ADMIN or owner", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const ownerDb = testEnv
+        .authenticatedContext("owner-1", {
+          role: "SUPERVISOR",
+          departmentId: "SALES",
+          canViewBi: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, ownerDb]) {
+        await assertFails(
+          setDoc(doc(db, "savedReports/BIR-FORGED"), {
+            reportId: "BIR-FORGED",
+            titleAr: "تقرير مزور",
+            visibility: "COMPANY",
+            createdBy: "owner-1",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "savedReports/REP-PRIVATE-1"), {
+            visibility: "COMPANY",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "savedReports/REP-PRIVATE-1")));
+      }
+    });
+  });
 });

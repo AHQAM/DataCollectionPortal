@@ -10,6 +10,7 @@ rules_version = '2';
 //   - allowedRegionNos: list<string> (for REP)
 //   - departmentId: string | null (organizational department scope)
 //   - canApprove: bool (approval permission)
+//   - canViewBi: bool (BI analytics & reporting read access)
 //   - canManageProcedures: bool (procedure catalog management permission)
 //   - canViewAllDepartments: bool (cross-department read visibility)
 //
@@ -21,6 +22,8 @@ rules_version = '2';
 //   - roles/{roleId}: roleId, code, nameAr, nameEn, descriptionAr, descriptionEn, scope, permissions, isSystem, isActive, createdAt, updatedAt (server-managed writes)
 //   - procedures/{procedureId}: procedureId, code, departmentId?, category, titleAr, titleEn, descriptionAr?, descriptionEn?, status ('Draft' | 'Published' | 'Archived'), schemaVersion, fields, approvalSteps, visibility, createdBy, createdAt, updatedAt, publishedAt? (server-managed writes via procedureManagement.ts)
 //   - workflowInstances/{instanceId}: instanceId, referenceNo, procedureId, procedureCode, procedureTitleAr, procedureTitleEn, procedureVersion, departmentId?, branchId?, requesterId, requesterNameAr, requesterNameEn, requesterDepartmentId?, status ('PendingApproval' | 'ReturnedForEdit' | 'Approved' | 'Rejected' | 'Cancelled'), formData, fieldsSnapshot, approvalStepsSnapshot, currentStepIndex, currentApproverIds, participantIds, slaDueAt?, approvalHistory, createdAt, submittedAt, completedAt?, updatedAt (server-managed writes via workflowEngine.ts)
+//   - analyticsSnapshots/{snapshotId}: snapshotId ('latest' | 'daily_YYYY-MM-DD'), dateKey, generatedAt, generatedBy, fieldMetrics, workflowMetrics, byBranch, byDepartment, updatedAt (server-managed writes via biManagement.ts)
+//   - savedReports/{reportId}: reportId, titleAr, titleEn, descriptionAr?, descriptionEn?, dataSource ('FIELD_CAMPAIGNS' | 'WORKFLOWS' | 'COMBINED'), chartType ('BAR' | 'TREND' | 'DONUT' | 'PIVOT'), sourceId?, groupBy ('branch' | 'department' | 'region' | 'status' | 'user' | 'date'), metricFieldKey?, metricAggregation ('count' | 'sum' | 'avg' | 'min' | 'max'), dateRangeDays, departmentId?, branchId?, visibility ('PRIVATE' | 'DEPARTMENT' | 'COMPANY'), createdBy, createdAt, updatedAt (server-managed writes via biManagement.ts)
 //   - requests/{requestId}: requestId, status, branchId, targetBranches, targetRegions (server-managed writes)
 //   - request_fields/{fieldId} & requests/{requestId}/fields/{fieldId}: form field definitions (server-managed writes)
 //   - requestTemplates/{templateId}: admin templates (server-managed writes)
@@ -76,6 +79,11 @@ service cloud.firestore {
     function canApprove() {
       return isAuthenticated()
         && request.auth.token.get('canApprove', false) == true;
+    }
+
+    function canViewBi() {
+      return isAuthenticated()
+        && request.auth.token.get('canViewBi', false) == true;
     }
 
     function hasDepartmentWorkflowAccess() {
@@ -340,6 +348,41 @@ service cloud.firestore {
         ));
 
       // Only trusted Cloud Functions (workflowEngine.ts) may mutate workflow instances
+      allow write: if false;
+    }
+
+    // ============================================================
+    // ANALYTICS SNAPSHOTS COLLECTION
+    // ============================================================
+    match /analyticsSnapshots/{snapshotId} {
+      // Admin, Supervisors, and users with the canViewBi claim can read analytics snapshots
+      allow read: if isAdmin() || isSupervisor() || canViewBi();
+
+      // Only trusted Cloud Functions (biManagement.ts) may mutate analytics snapshots
+      allow write: if false;
+    }
+
+    // ============================================================
+    // SAVED REPORTS COLLECTION
+    // ============================================================
+    match /savedReports/{reportId} {
+      // Admin and users with canViewAllDepartments claim can read all saved reports.
+      // Other authenticated users can read a report only if they created it,
+      // it has COMPANY visibility, or it has DEPARTMENT visibility matching
+      // their non-empty departmentId custom claim.
+      allow read: if isAdmin()
+        || canViewAllDepartments()
+        || (isAuthenticated() && (
+          resource.data.get('createdBy', '') == request.auth.uid
+          || resource.data.get('visibility', '') == 'COMPANY'
+          || (resource.data.get('visibility', '') == 'DEPARTMENT'
+              && request.auth.token.get('departmentId', null) is string
+              && request.auth.token.get('departmentId', null).size() > 0
+              && resource.data.get('departmentId', null) is string
+              && resource.data.get('departmentId', null) == request.auth.token.get('departmentId', null))
+        ));
+
+      // Only trusted Cloud Functions (biManagement.ts) may mutate saved reports
       allow write: if false;
     }
 

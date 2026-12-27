@@ -7,3 +7,4 @@ export { systemApi } from "./systemApi";
 export { templateApi } from "./templateApi";
 export { orgApi } from "./orgApi";
 export { workflowApi } from "./workflowApi";
+export { biApi } from "./biApi";

@@ -6,6 +6,7 @@ import { useBranchOps } from "./useBranchOps";
 import { useSystemOps } from "./useSystemOps";
 import { useOrgOps } from "./useOrgOps";
 import { useWorkflowOps } from "./useWorkflowOps";
+import { useBiOps } from "./useBiOps";
 
 export { logAudit };
 
@@ -17,6 +18,7 @@ export const useAppOperations = () => {
   const systemOps = useSystemOps();
   const orgOps = useOrgOps();
   const workflowOps = useWorkflowOps();
+  const biOps = useBiOps();
 
   return {
     ...userOps,
@@ -26,5 +28,6 @@ export const useAppOperations = () => {
     ...systemOps,
     ...orgOps,
     ...workflowOps,
+    ...biOps,
   };
 };

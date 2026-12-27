@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
+  BarChart3,
   Building2,
   ClipboardCheck,
   FilePlus,
@@ -55,6 +56,15 @@ export const DashboardBanner: React.FC<DashboardBannerProps> = ({
               {pendingApprovalCount}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("bi_hub")}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-950/80 hover:bg-purple-900 border border-purple-500/60 text-purple-100 hover:text-white text-xs font-bold transition-all cursor-pointer"
+        >
+          <BarChart3 className="w-4 h-4" />
+          <span>{t("nav.biHub", { lng: currentLang })}</span>
         </button>
 
         {showOrgShortcut && (

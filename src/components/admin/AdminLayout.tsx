@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useApp } from "../../context/AppContext";
 import {
   LayoutDashboard,
+  BarChart3,
   ClipboardCheck,
   FileText,
   UploadCloud,
@@ -29,6 +30,7 @@ const AdminWorkflows = lazyWithRetry(
   () => import("./AdminWorkflows"),
   "AdminWorkflows",
 );
+const AdminBiHub = lazyWithRetry(() => import("./AdminBiHub"), "AdminBiHub");
 const AdminRequests = lazyWithRetry(
   () => import("./AdminRequests"),
   "AdminRequests",
@@ -118,6 +120,13 @@ export const AdminLayout: React.FC = () => {
       label: t("nav.workflows", { lng: lang }),
       icon: ClipboardCheck,
       allowedRoles: ["ADMIN", "SUPERVISOR", "REP"],
+    },
+    {
+      id: "bi_hub",
+      label: t("nav.biHub", { lng: lang }),
+      icon: BarChart3,
+      allowedRoles: ["ADMIN", "SUPERVISOR"],
+      allowCustomPermission: effectivePerms.canViewBi,
     },
     {
       id: "organization",
@@ -231,6 +240,8 @@ export const AdminLayout: React.FC = () => {
         return <AdminDashboard onNavigate={(mod) => setCurrentModule(mod)} />;
       case "workflows":
         return <AdminWorkflows />;
+      case "bi_hub":
+        return <AdminBiHub />;
       case "requests":
         return (
           <AdminRequests

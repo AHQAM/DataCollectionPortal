@@ -11,6 +11,8 @@ import {
   CustomRole,
   ProcedureDefinition,
   WorkflowInstance,
+  SavedBiReport,
+  AnalyticsSnapshot,
   RequestItem,
   RequestField,
   Assignment,
@@ -40,6 +42,10 @@ export const useFirestoreSync = () => {
   const setWorkflowInstances = useDataStore(
     (state) => state.setWorkflowInstances,
   );
+  const setSavedReports = useDataStore((state) => state.setSavedReports);
+  const setAnalyticsSnapshot = useDataStore(
+    (state) => state.setAnalyticsSnapshot,
+  );
   const setDeviceBindings = useDataStore((state) => state.setDeviceBindings);
   const setPasswordResetRequests = useDataStore(
     (state) => state.setPasswordResetRequests,
@@ -61,6 +67,8 @@ export const useFirestoreSync = () => {
       setRoles([]);
       setProcedures([]);
       setWorkflowInstances([]);
+      setSavedReports([]);
+      setAnalyticsSnapshot(null);
       return;
     }
 
@@ -361,17 +369,19 @@ export const useFirestoreSync = () => {
     setRegions,
     setRequests,
     setRoles,
+    setSavedReports,
+    setAnalyticsSnapshot,
     setUsers,
     setWorkflowInstances,
   ]);
 
-  // Dedicated permission-aware listener for Procedures & Workflows so custom role grants
-  // (canManageProcedures, canViewAllDepartments, canApprove) match Firestore Rules without
-  // re-subscribing unrelated core collections.
+  // Dedicated permission-aware listener for Procedures, Workflows & BI collections
+  // so custom role grants match Firestore Rules without re-subscribing core collections.
   const effectivePerms = resolveEffectivePermissions(currentUser, roles);
   const canManageProcedures = effectivePerms.canManageProcedures;
   const canViewAllDepartments = effectivePerms.canViewAllDepartments;
   const canApproveDept = effectivePerms.canApprove;
+  const canViewBi = effectivePerms.canViewBi;
 
   useEffect(() => {
     if (!currentUser) return;
@@ -438,16 +448,71 @@ export const useFirestoreSync = () => {
       ),
     );
 
+    const savedReportsCol = collection(db, "savedReports");
+    const savedReportQueries = canViewAllDepartments
+      ? [savedReportsCol]
+      : [
+          query(savedReportsCol, where("createdBy", "==", currentUser.userId)),
+          query(savedReportsCol, where("visibility", "==", "COMPANY")),
+          ...(currentUser.departmentId
+            ? [
+                query(
+                  savedReportsCol,
+                  where("visibility", "==", "DEPARTMENT"),
+                  where("departmentId", "==", currentUser.departmentId),
+                ),
+              ]
+            : []),
+        ];
+
+    const reportSnapshots = new Map<number, SavedBiReport[]>();
+    const unsubSavedReports = savedReportQueries.map((repQuery, idx) =>
+      onSnapshot(
+        repQuery,
+        (snapshot) => {
+          const list: SavedBiReport[] = [];
+          snapshot.forEach((docSnap) =>
+            list.push(docSnap.data() as SavedBiReport),
+          );
+          reportSnapshots.set(idx, list);
+          const merged = new Map<string, SavedBiReport>();
+          reportSnapshots.forEach((items) =>
+            items.forEach((rep) => merged.set(rep.reportId, rep)),
+          );
+          setSavedReports(Array.from(merged.values()));
+        },
+        (error) => console.error("Error listening to savedReports:", error),
+      ),
+    );
+
+    const unsubSnapshot = canViewBi
+      ? onSnapshot(
+          doc(db, "analyticsSnapshots", "latest"),
+          (snap) => {
+            setAnalyticsSnapshot(
+              snap.exists() ? (snap.data() as AnalyticsSnapshot) : null,
+            );
+          },
+          (error) =>
+            console.error("Error listening to analyticsSnapshots:", error),
+        )
+      : () => {};
+
     return () => {
       unsubProcedures();
       unsubWorkflows.forEach((unsub) => unsub());
+      unsubSavedReports.forEach((unsub) => unsub());
+      unsubSnapshot();
     };
   }, [
     currentUser,
     canManageProcedures,
     canViewAllDepartments,
     canApproveDept,
+    canViewBi,
     setProcedures,
     setWorkflowInstances,
+    setSavedReports,
+    setAnalyticsSnapshot,
   ]);
 };

@@ -1,0 +1,72 @@
+import { httpsCallable } from "firebase/functions";
+import { functions } from "../firebase";
+import {
+  BiChartType,
+  BiDataSource,
+  BiGroupBy,
+  BiMetricAggregation,
+  BiReportVisibility,
+} from "../types";
+
+export interface SaveBiReportPayload {
+  reportId?: string;
+  titleAr: string;
+  titleEn?: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  dataSource: BiDataSource;
+  chartType: BiChartType;
+  sourceId?: string | null;
+  groupBy: BiGroupBy;
+  metricFieldKey?: string | null;
+  metricAggregation: BiMetricAggregation;
+  dateRangeDays: number;
+  departmentId?: string | null;
+  branchId?: string | null;
+  visibility: BiReportVisibility;
+}
+
+export const biApi = {
+  saveBiReport: async (
+    payload: SaveBiReportPayload,
+  ): Promise<{ success: boolean; reportId: string }> => {
+    const fn = httpsCallable<
+      SaveBiReportPayload,
+      { success: boolean; reportId: string }
+    >(functions, "saveBiReport");
+    const res = await fn(payload);
+    return res.data;
+  },
+
+  deleteBiReport: async (reportId: string): Promise<{ success: boolean }> => {
+    const fn = httpsCallable<{ reportId: string }, { success: boolean }>(
+      functions,
+      "deleteBiReport",
+    );
+    const res = await fn({ reportId });
+    return res.data;
+  },
+
+  rebuildAnalyticsSnapshot: async (): Promise<{
+    success: boolean;
+    snapshotId: string;
+    generatedAt: string;
+    fieldCompletionPercent: number;
+    slaCompliancePercent: number;
+    avgTurnaroundHours: number;
+  }> => {
+    const fn = httpsCallable<
+      Record<string, never>,
+      {
+        success: boolean;
+        snapshotId: string;
+        generatedAt: string;
+        fieldCompletionPercent: number;
+        slaCompliancePercent: number;
+        avgTurnaroundHours: number;
+      }
+    >(functions, "rebuildAnalyticsSnapshot");
+    const res = await fn({});
+    return res.data;
+  },
+};

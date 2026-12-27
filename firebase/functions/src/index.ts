@@ -108,3 +108,10 @@ export {
   resubmitWorkflowInstance,
   cancelWorkflowInstance,
 } from "./workflowEngine";
+
+// BI Reporting Hub & Analytics Snapshots
+export {
+  saveBiReport,
+  deleteBiReport,
+  rebuildAnalyticsSnapshot,
+} from "./biManagement";
