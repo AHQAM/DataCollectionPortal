@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Clock,
   Eye,
@@ -7,9 +7,12 @@ import {
   CheckCircle2,
   AlertTriangle,
   User as UserIcon,
+  CheckSquare,
+  Download,
 } from "lucide-react";
 import { Department, WorkflowInstance, WorkflowStatus } from "../../../types";
 import { getSlaInfo, WORKFLOW_STATUS_META } from "./workflowConstants";
+import { exportBiRowsToExcel } from "../../../utils/biEngine";
 
 interface WorkflowInboxTabProps {
   lang: "ar" | "en";
@@ -22,6 +25,10 @@ interface WorkflowInboxTabProps {
   onStatusFilterChange: (status: WorkflowStatus | "ALL") => void;
   onSelectInstance: (instance: WorkflowInstance) => void;
   onResubmitInstance: (instance: WorkflowInstance) => void;
+  onBulkApprove?: (
+    instanceIds: string[],
+    comment?: string,
+  ) => Promise<{ success: boolean }>;
 }
 
 const STATUS_OPTIONS: Array<{
@@ -48,8 +55,12 @@ export const WorkflowInboxTab: React.FC<WorkflowInboxTabProps> = ({
   onStatusFilterChange,
   onSelectInstance,
   onResubmitInstance,
+  onBulkApprove,
 }) => {
   const isAr = lang === "ar";
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkComment, setBulkComment] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const deptMap = useMemo(() => {
     const map = new Map<string, Department>();
@@ -100,6 +111,107 @@ export const WorkflowInboxTab: React.FC<WorkflowInboxTabProps> = ({
               </button>
             );
           })}
+        </div>
+      )}
+
+      {mode === "inbox" && filtered.length > 0 && onBulkApprove && (
+        <div className="bg-purple-50/70 border border-purple-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedIds((prev) =>
+                  prev.length === filtered.length
+                    ? []
+                    : filtered.map((i) => i.instanceId),
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-purple-900 font-bold cursor-pointer"
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span>
+                {selectedIds.length === filtered.length
+                  ? isAr
+                    ? "إلغاء تحديد الكل"
+                    : "Unselect All"
+                  : isAr
+                    ? "تحديد الكل"
+                    : "Select All"}
+              </span>
+            </button>
+            {selectedIds.length > 0 && (
+              <input
+                type="text"
+                aria-label={
+                  isAr ? "ملاحظة الاعتماد الجماعي" : "Bulk approval comment"
+                }
+                value={bulkComment}
+                onChange={(e) => setBulkComment(e.target.value)}
+                placeholder={
+                  isAr
+                    ? "ملاحظة اختيارية للاعتماد الجماعي..."
+                    : "Optional batch comment..."
+                }
+                className="h-8 px-2.5 rounded-lg border border-purple-200 bg-white w-56"
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={async () => {
+                  setBulkBusy(true);
+                  try {
+                    const res = await onBulkApprove(
+                      selectedIds,
+                      bulkComment.trim() || undefined,
+                    );
+                    if (res.success) {
+                      setSelectedIds([]);
+                      setBulkComment("");
+                    }
+                  } finally {
+                    setBulkBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {isAr
+                    ? `اعتماد المحدد (${selectedIds.length})`
+                    : `Bulk Approve (${selectedIds.length})`}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const rows = filtered.map((inst) => ({
+                  Reference: inst.referenceNo,
+                  Procedure: isAr
+                    ? inst.procedureTitleAr
+                    : inst.procedureTitleEn || inst.procedureTitleAr,
+                  Requester: isAr
+                    ? inst.requesterNameAr
+                    : inst.requesterNameEn || inst.requesterNameAr,
+                  Status: inst.status,
+                  SubmittedAt: inst.submittedAt,
+                }));
+                void exportBiRowsToExcel(
+                  rows,
+                  "Approvals",
+                  "workflow-queue.xlsx",
+                );
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Excel</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -157,6 +269,21 @@ export const WorkflowInboxTab: React.FC<WorkflowInboxTabProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      {mode === "inbox" && onBulkApprove && (
+                        <input
+                          type="checkbox"
+                          aria-label={`${isAr ? "تحديد الطلب" : "Select request"} ${inst.referenceNo}`}
+                          checked={selectedIds.includes(inst.instanceId)}
+                          onChange={() =>
+                            setSelectedIds((prev) =>
+                              prev.includes(inst.instanceId)
+                                ? prev.filter((id) => id !== inst.instanceId)
+                                : [...prev, inst.instanceId],
+                            )
+                          }
+                          className="rounded border-slate-300 text-purple-800 cursor-pointer"
+                        />
+                      )}
                       <span className="font-mono text-xs font-extrabold text-purple-900 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
                         {inst.referenceNo}
                       </span>

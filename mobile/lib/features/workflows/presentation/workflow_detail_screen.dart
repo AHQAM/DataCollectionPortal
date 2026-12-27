@@ -20,12 +20,51 @@ class WorkflowDetailScreen extends ConsumerStatefulWidget {
 
 class _WorkflowDetailScreenState extends ConsumerState<WorkflowDetailScreen> {
   final TextEditingController _commentController = TextEditingController();
+  final TextEditingController _discussionController = TextEditingController();
   bool _busy = false;
+  bool _sendingDiscussion = false;
 
   @override
   void dispose() {
     _commentController.dispose();
+    _discussionController.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendDiscussionComment(bool isArabic) async {
+    final text = _discussionController.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _sendingDiscussion = true);
+    try {
+      await ref
+          .read(workflowsRepositoryProvider)
+          .addWorkflowComment(
+            instanceId: widget.instance.instanceId,
+            text: text,
+          );
+      _discussionController.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppConstants.successColor,
+            content: Text(
+              isArabic ? 'تم إرسال التعليق بنجاح.' : 'Comment posted.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppConstants.errorColor,
+            content: Text(AppErrorFormatter.format(e, context)),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sendingDiscussion = false);
+    }
   }
 
   Future<void> _performAction(String action, bool isArabic) async {
@@ -216,6 +255,53 @@ class _WorkflowDetailScreenState extends ConsumerState<WorkflowDetailScreen> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            isArabic
+                ? 'مناقشة الطلب (${inst.comments.length})'
+                : 'Request Discussion (${inst.comments.length})',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          ...inst.comments.map(
+            (c) => Card(
+              color: Colors.indigo.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.chat_bubble_outline),
+                title: Text(
+                  isArabic ? c.authorNameAr : c.authorNameEn,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(c.text),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _discussionController,
+                  decoration: InputDecoration(
+                    hintText: isArabic
+                        ? 'أضف استفساراً أو تعليقاً...'
+                        : 'Post a clarifying comment...',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: _sendingDiscussion
+                    ? null
+                    : () => _sendDiscussionComment(isArabic),
+                icon: const Icon(Icons.send),
+              ),
+            ],
           ),
           if (canApprove || canCancel || canResubmit) ...[
             const SizedBox(height: 16),

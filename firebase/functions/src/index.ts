@@ -107,6 +107,8 @@ export {
   actOnWorkflowInstance,
   resubmitWorkflowInstance,
   cancelWorkflowInstance,
+  addWorkflowComment,
+  bulkApproveWorkflowInstances,
 } from "./workflowEngine";
 export { runWorkflowSlaCheckNow } from "./workflowSlaEngine";
 export {

@@ -5,6 +5,7 @@ import {
   ProcedureField,
   ProcedureVisibility,
   WorkflowAttachment,
+  WorkflowComment,
   WorkflowStatus,
 } from "../types";
 
@@ -125,5 +126,24 @@ export const workflowApi = {
     const fn = httpsCallable(functions, "revokeApprovalDelegation");
     const res = await fn({ delegationId });
     return res.data as { success: boolean };
+  },
+
+  addWorkflowComment: async (instanceId: string, text: string) => {
+    const fn = httpsCallable(functions, "addWorkflowComment");
+    const res = await fn({ instanceId, text });
+    return res.data as { success: boolean; comment: WorkflowComment };
+  },
+
+  bulkApproveWorkflowInstances: async (
+    instanceIds: string[],
+    comment?: string,
+  ) => {
+    const fn = httpsCallable(functions, "bulkApproveWorkflowInstances");
+    const res = await fn({ instanceIds, comment });
+    return res.data as {
+      success: boolean;
+      approvedIds: string[];
+      failed: Array<{ instanceId: string; reason: string }>;
+    };
   },
 };

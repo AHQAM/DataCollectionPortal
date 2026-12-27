@@ -11,6 +11,8 @@ import {
   FileText,
   History,
   Paperclip,
+  MessageSquare,
+  Send,
 } from "lucide-react";
 import { Department, User, WorkflowInstance } from "../../../types";
 import {
@@ -37,6 +39,10 @@ interface WorkflowDetailModalProps {
   }) => Promise<void>;
   onCancel: (instanceId: string, reason?: string) => Promise<void>;
   onOpenResubmit: (instance: WorkflowInstance) => void;
+  onAddComment?: (
+    instanceId: string,
+    text: string,
+  ) => Promise<{ success: boolean; message?: string }>;
 }
 
 function escapeHtml(text: string): string {
@@ -76,9 +82,12 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
   onAct,
   onCancel,
   onOpenResubmit,
+  onAddComment,
 }) => {
   const isAr = lang === "ar";
   const [comment, setComment] = useState("");
+  const [discussionInput, setDiscussionInput] = useState("");
+  const [postingComment, setPostingComment] = useState(false);
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [reassignUserId, setReassignUserId] = useState("");
   const [showReassign, setShowReassign] = useState(false);
@@ -451,6 +460,81 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
               );
             })}
           </div>
+        </div>
+
+        {/* Inline Discussion Thread */}
+        <div className="space-y-2.5 border-t border-slate-100 pt-4">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+            <MessageSquare className="w-4 h-4 text-indigo-600" />
+            <span>
+              {isAr
+                ? `مناقشة واستفسارات الطلب (${(instance.comments || []).length})`
+                : `Request Discussion (${(instance.comments || []).length})`}
+            </span>
+          </div>
+
+          {(instance.comments || []).length > 0 && (
+            <div className="space-y-2 max-h-44 overflow-y-auto pe-1">
+              {(instance.comments || []).map((c) => (
+                <div
+                  key={c.commentId}
+                  className="bg-indigo-50/40 border border-indigo-100 rounded-xl p-2.5 text-xs space-y-0.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-indigo-950">
+                      {isAr ? c.authorNameAr : c.authorNameEn || c.authorNameAr}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(c.createdAt).toLocaleString(
+                        isAr ? "ar-SA" : "en-US",
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-slate-700 whitespace-pre-wrap">{c.text}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {onAddComment && (
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                aria-label={
+                  isAr ? "أضف تعليقاً أو استفساراً" : "Add discussion comment"
+                }
+                value={discussionInput}
+                onChange={(e) => setDiscussionInput(e.target.value)}
+                placeholder={
+                  isAr
+                    ? "اكتب استفساراً أو توضيحاً قبل الاعتماد..."
+                    : "Ask a clarifying question or post a note..."
+                }
+                className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs"
+              />
+              <button
+                type="button"
+                disabled={postingComment || !discussionInput.trim()}
+                onClick={async () => {
+                  if (!discussionInput.trim()) return;
+                  setPostingComment(true);
+                  try {
+                    const res = await onAddComment(
+                      instance.instanceId,
+                      discussionInput.trim(),
+                    );
+                    if (res.success) setDiscussionInput("");
+                  } finally {
+                    setPostingComment(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isAr ? "إرسال" : "Send"}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Decision / Action Controls */}

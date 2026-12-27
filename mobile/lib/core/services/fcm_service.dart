@@ -131,6 +131,11 @@ class FcmService {
     if (instanceId != null && instanceId.toString().isNotEmpty) {
       return '/workflows/${Uri.encodeComponent(instanceId.toString())}';
     }
+    final announcementId = data['announcementId'];
+    if ((announcementId != null && announcementId.toString().isNotEmpty) ||
+        data['type']?.toString() == 'COMPANY_ANNOUNCEMENT') {
+      return '/announcements';
+    }
     final requestId = data['requestId'];
     if (requestId != null && requestId.toString().isNotEmpty) {
       return '/request/$requestId/records?activityId=$requestId&title=${Uri.encodeComponent(title)}';

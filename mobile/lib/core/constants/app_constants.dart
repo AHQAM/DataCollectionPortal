@@ -16,6 +16,8 @@ class AppConstants {
   static const String notificationsCollection = 'notifications';
   static const String proceduresCollection = 'procedures';
   static const String workflowInstancesCollection = 'workflowInstances';
+  static const String announcementsCollection = 'announcements';
+  static const String announcementAcksCollection = 'announcementAcks';
 
   // Storage Keys
   static const String deviceIdKey = 'installation_device_id';

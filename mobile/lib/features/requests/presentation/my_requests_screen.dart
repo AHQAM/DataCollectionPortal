@@ -44,6 +44,11 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
             onPressed: () => context.push('/workflows'),
           ),
           IconButton(
+            icon: const Icon(Icons.campaign_outlined),
+            tooltip: isArabic ? 'التعميمات والسياسات' : 'Company Hub',
+            onPressed: () => context.push('/announcements'),
+          ),
+          IconButton(
             icon: const Icon(Icons.notifications_outlined),
             tooltip: isArabic ? 'الإشعارات' : 'Notifications',
             onPressed: () => context.push('/notifications'),

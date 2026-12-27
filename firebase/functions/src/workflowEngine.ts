@@ -934,3 +934,310 @@ export const cancelWorkflowInstance = onCallGen2(async (data, context) => {
 
   return { success: true, status: "Cancelled" };
 });
+
+/**
+ * addWorkflowComment — inline discussion comment on a workflow instance
+ * visible to requester, approvers, and admins, with automatic participant notifications.
+ */
+export const addWorkflowComment = onCallGen2(async (data, context) => {
+  if (!context.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const { instanceId, text } = data || {};
+  if (typeof instanceId !== "string" || !instanceId.trim()) {
+    throw new HttpsError("invalid-argument", "instanceId is required.");
+  }
+  if (typeof text !== "string" || !text.trim()) {
+    throw new HttpsError(
+      "invalid-argument",
+      "نص التعليق مطلوب. | Comment text is required.",
+    );
+  }
+
+  const cleanText = text.trim().slice(0, 1000);
+  const uid = context.auth.uid;
+  const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
+
+  const [actorDoc, instanceSnap] = await Promise.all([
+    db.collection("users").doc(uid).get(),
+    db.collection("workflowInstances").doc(instanceId.trim()).get(),
+  ]);
+
+  if (!instanceSnap.exists) {
+    throw new HttpsError("not-found", "Workflow instance not found.");
+  }
+
+  const inst = instanceSnap.data()!;
+  const participants: string[] = Array.isArray(inst.participantIds)
+    ? inst.participantIds
+    : [];
+  const approvers: string[] = Array.isArray(inst.currentApproverIds)
+    ? inst.currentApproverIds
+    : [];
+
+  if (
+    !isAdmin &&
+    inst.requesterId !== uid &&
+    !participants.includes(uid) &&
+    !approvers.includes(uid)
+  ) {
+    throw new HttpsError(
+      "permission-denied",
+      "غير مصرح لك بالتعليق على هذا الطلب. | Not authorized to comment on this request.",
+    );
+  }
+
+  const actorData = actorDoc.exists ? actorDoc.data()! : {};
+  const authorNameAr = String(
+    actorData.userNameAr || context.auth.token.userNameAr || uid,
+  );
+  const authorNameEn = String(
+    actorData.userNameEn || context.auth.token.userNameEn || authorNameAr,
+  );
+
+  const commentObj = {
+    commentId: `CMT-${uuidv4().substring(0, 8).toUpperCase()}`,
+    authorId: uid,
+    authorNameAr,
+    authorNameEn,
+    text: cleanText,
+    createdAt: new Date().toISOString(),
+  };
+
+  const instanceRef = db.collection("workflowInstances").doc(instanceId.trim());
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(instanceRef);
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "Workflow instance not found.");
+    }
+    const existingComments = Array.isArray(snap.data()?.comments)
+      ? [...snap.data()!.comments]
+      : [];
+    const nextComments = [...existingComments, commentObj].slice(-100);
+    tx.update(instanceRef, {
+      comments: nextComments,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+
+  const notifyTargets = Array.from(
+    new Set([inst.requesterId, ...approvers].filter((id) => id && id !== uid)),
+  );
+  if (notifyTargets.length > 0) {
+    await notifyUsersSafe(
+      notifyTargets,
+      `تعليق جديد على الطلب ${inst.referenceNo}`,
+      `New comment on ${inst.referenceNo}`,
+      `${authorNameAr}: ${cleanText.slice(0, 120)}`,
+      `${authorNameEn}: ${cleanText.slice(0, 120)}`,
+      {
+        instanceId: instanceId.trim(),
+        referenceNo: String(inst.referenceNo || ""),
+        type: "WORKFLOW_COMMENT",
+      },
+    );
+  }
+
+  return { success: true, comment: commentObj };
+});
+
+/**
+ * bulkApproveWorkflowInstances — batch approves up to 25 pending workflow instances
+ * assigned to the caller (or any pending instance for ADMIN), evaluating conditional steps
+ * and OOO delegations per instance.
+ */
+export const bulkApproveWorkflowInstances = onCallGen2(
+  async (data, context) => {
+    if (!context.auth) {
+      throw new HttpsError("unauthenticated", "Authentication required.");
+    }
+
+    const { instanceIds, comment } = data || {};
+    if (!Array.isArray(instanceIds) || instanceIds.length === 0) {
+      throw new HttpsError(
+        "invalid-argument",
+        "instanceIds must be a non-empty array.",
+      );
+    }
+
+    const cleanIds = Array.from(
+      new Set(
+        instanceIds
+          .filter(
+            (id): id is string =>
+              typeof id === "string" && id.trim().length > 0,
+          )
+          .map((id) => id.trim()),
+      ),
+    ).slice(0, 25);
+
+    const actorId = context.auth.uid;
+    const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
+    const cleanComment =
+      typeof comment === "string" ? comment.trim().slice(0, 500) : "";
+
+    const actorDoc = await db.collection("users").doc(actorId).get();
+    const actorData = actorDoc.exists ? actorDoc.data()! : {};
+    const actorNameAr = String(
+      actorData.userNameAr || context.auth.token.userNameAr || actorId,
+    );
+    const actorNameEn = String(
+      actorData.userNameEn || context.auth.token.userNameEn || actorNameAr,
+    );
+
+    const approvedIds: string[] = [];
+    const failed: Array<{ instanceId: string; reason: string }> = [];
+
+    for (const id of cleanIds) {
+      try {
+        const ref = db.collection("workflowInstances").doc(id);
+        const preDoc = await ref.get();
+        if (!preDoc.exists) {
+          failed.push({ instanceId: id, reason: "Not found" });
+          continue;
+        }
+        const preData = preDoc.data()!;
+        if (preData.status !== "PendingApproval") {
+          failed.push({ instanceId: id, reason: "Not pending approval" });
+          continue;
+        }
+        const curApprovers: string[] = Array.isArray(preData.currentApproverIds)
+          ? preData.currentApproverIds
+          : [];
+        if (!isAdmin && !curApprovers.includes(actorId)) {
+          failed.push({ instanceId: id, reason: "Not assigned approver" });
+          continue;
+        }
+
+        const steps: ApprovalStepDefinition[] = Array.isArray(
+          preData.approvalStepsSnapshot,
+        )
+          ? preData.approvalStepsSnapshot
+          : [];
+        const curIdx =
+          typeof preData.currentStepIndex === "number"
+            ? preData.currentStepIndex
+            : 0;
+        const nowIso = new Date().toISOString();
+
+        const preFormData =
+          preData.formData && typeof preData.formData === "object"
+            ? (preData.formData as Record<string, unknown>)
+            : {};
+        const { matchedIndex, skippedEntries } = findNextMatchingStep(
+          steps,
+          curIdx + 1,
+          preFormData,
+          nowIso,
+        );
+
+        let nextApprovers: string[] = [];
+        let nextDelegationMap: Record<string, string> = {};
+        if (matchedIndex !== null) {
+          const reqUserDoc = await db
+            .collection("users")
+            .doc(preData.requesterId)
+            .get();
+          const reqUserData = reqUserDoc.exists
+            ? (reqUserDoc.data() as Record<string, unknown>)
+            : {
+                branchId: preData.branchId,
+                departmentId: preData.requesterDepartmentId,
+              };
+          const resolved = await resolveStepApproversWithDelegations(
+            steps[matchedIndex],
+            reqUserData,
+            preData.departmentId || null,
+            preData.procedureId || null,
+          );
+          if (resolved.approverIds.length === 0) {
+            failed.push({
+              instanceId: id,
+              reason: "Could not resolve next step approver",
+            });
+            continue;
+          }
+          nextApprovers = resolved.approverIds;
+          nextDelegationMap = resolved.delegatedFromMap;
+        }
+
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists || snap.data()!.status !== "PendingApproval") {
+            throw new Error("State changed");
+          }
+          const inst = snap.data()!;
+          const history = Array.isArray(inst.approvalHistory)
+            ? [...inst.approvalHistory]
+            : [];
+          const step = steps[curIdx];
+          const existingDelMap: Record<string, string> =
+            inst.delegatedFromMap && typeof inst.delegatedFromMap === "object"
+              ? (inst.delegatedFromMap as Record<string, string>)
+              : {};
+          const delegatedFromUserId = existingDelMap[actorId] || null;
+
+          history.push({
+            stepIndex: curIdx,
+            stepNameAr: step?.nameAr || `المرحلة ${curIdx + 1}`,
+            stepNameEn: step?.nameEn || `Step ${curIdx + 1}`,
+            actorId,
+            actorNameAr,
+            actorNameEn,
+            action: "APPROVED",
+            comment: cleanComment,
+            ...(delegatedFromUserId ? { delegatedFromUserId } : {}),
+            timestamp: nowIso,
+          });
+          if (skippedEntries.length > 0) {
+            history.push(...skippedEntries);
+          }
+
+          const participants = new Set<string>(
+            Array.isArray(inst.participantIds) ? inst.participantIds : [],
+          );
+          participants.add(actorId);
+          nextApprovers.forEach((p) => participants.add(p));
+          Object.values(nextDelegationMap).forEach((p) => participants.add(p));
+
+          const isFinal = matchedIndex === null;
+          tx.update(ref, {
+            status: isFinal ? "Approved" : "PendingApproval",
+            currentStepIndex: isFinal ? steps.length : matchedIndex,
+            currentApproverIds: nextApprovers,
+            delegatedFromMap: nextDelegationMap,
+            participantIds: Array.from(participants),
+            slaDueAt: isFinal
+              ? null
+              : computeSlaDueAt(steps[matchedIndex].slaHours),
+            completedAt: isFinal ? nowIso : null,
+            approvalHistory: history,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        });
+
+        approvedIds.push(id);
+      } catch (err) {
+        failed.push({
+          instanceId: id,
+          reason: err instanceof Error ? err.message : "Failed",
+        });
+      }
+    }
+
+    await logAuditSafe({
+      userId: actorId,
+      userRole: context.auth.token.role || "SUPERVISOR",
+      action: "WORKFLOW_BULK_APPROVED",
+      entityType: "WORKFLOW",
+      entityId: "BULK",
+      details: {
+        approvedCount: approvedIds.length,
+        failedCount: failed.length,
+      },
+    });
+
+    return { success: true, approvedIds, failed };
+  },
+);

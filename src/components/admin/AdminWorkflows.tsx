@@ -52,6 +52,8 @@ export const AdminWorkflows: React.FC = () => {
     runWorkflowSlaCheckNow,
     saveApprovalDelegation,
     revokeApprovalDelegation,
+    addWorkflowComment,
+    bulkApproveWorkflowInstances,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -623,6 +625,18 @@ export const AdminWorkflows: React.FC = () => {
           onStatusFilterChange={setStatusFilter}
           onSelectInstance={(inst) => setSelectedInstanceId(inst.instanceId)}
           onResubmitInstance={(inst) => setResubmittingInstance(inst)}
+          onBulkApprove={async (ids, batchComment) => {
+            const res = await bulkApproveWorkflowInstances(ids, batchComment);
+            notify(
+              res.success ? "success" : "error",
+              res.success
+                ? isAr
+                  ? `تم اعتماد ${res.approvedCount ?? 0} طلبات بنجاح.`
+                  : `Bulk approved ${res.approvedCount ?? 0} requests.`
+                : res.message || "Bulk approval failed.",
+            );
+            return res;
+          }}
         />
       )}
 
@@ -638,6 +652,18 @@ export const AdminWorkflows: React.FC = () => {
           onStatusFilterChange={setStatusFilter}
           onSelectInstance={(inst) => setSelectedInstanceId(inst.instanceId)}
           onResubmitInstance={(inst) => setResubmittingInstance(inst)}
+          onBulkApprove={async (ids, batchComment) => {
+            const res = await bulkApproveWorkflowInstances(ids, batchComment);
+            notify(
+              res.success ? "success" : "error",
+              res.success
+                ? isAr
+                  ? `تم اعتماد ${res.approvedCount ?? 0} طلبات بنجاح.`
+                  : `Bulk approved ${res.approvedCount ?? 0} requests.`
+                : res.message || "Bulk approval failed.",
+            );
+            return res;
+          }}
         />
       )}
 
@@ -653,6 +679,18 @@ export const AdminWorkflows: React.FC = () => {
           onStatusFilterChange={setStatusFilter}
           onSelectInstance={(inst) => setSelectedInstanceId(inst.instanceId)}
           onResubmitInstance={(inst) => setResubmittingInstance(inst)}
+          onBulkApprove={async (ids, batchComment) => {
+            const res = await bulkApproveWorkflowInstances(ids, batchComment);
+            notify(
+              res.success ? "success" : "error",
+              res.success
+                ? isAr
+                  ? `تم اعتماد ${res.approvedCount ?? 0} طلبات بنجاح.`
+                  : `Bulk approved ${res.approvedCount ?? 0} requests.`
+                : res.message || "Bulk approval failed.",
+            );
+            return res;
+          }}
         />
       )}
 
@@ -710,6 +748,7 @@ export const AdminWorkflows: React.FC = () => {
         onAct={handleWorkflowAction}
         onCancel={handleCancelWorkflow}
         onOpenResubmit={(inst) => setResubmittingInstance(inst)}
+        onAddComment={addWorkflowComment}
       />
 
       <DelegationModal

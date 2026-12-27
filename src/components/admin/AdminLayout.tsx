@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../../context/AppContext";
 import {
@@ -18,6 +18,7 @@ import {
   Network,
   Megaphone,
   Menu,
+  Search,
   X,
   Sliders,
 } from "lucide-react";
@@ -88,6 +89,7 @@ const AdminSettings = lazyWithRetry(
 
 import { UserProfileModal } from "../common/UserProfileModal";
 import { resolveEffectivePermissions } from "../../utils/orgPermissions";
+import { CommandPalette } from "./CommandPalette";
 
 export const AdminLayout: React.FC = () => {
   const { t } = useTranslation();
@@ -95,9 +97,11 @@ export const AdminLayout: React.FC = () => {
     lang,
     currentUser,
     roles,
+    procedures,
     workflowInstances,
     announcements,
     announcementAcks,
+    savedReports,
   } = useApp();
   const effectivePerms = resolveEffectivePermissions(currentUser, roles);
   const pendingApprovalCount = currentUser
@@ -132,6 +136,18 @@ export const AdminLayout: React.FC = () => {
   >(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const menuItems = [
     {
@@ -451,6 +467,20 @@ export const AdminLayout: React.FC = () => {
       {/* Desktop Sidebar (Permanently docked in the grid on lg screens) */}
       <aside className="hidden lg:flex w-64 shrink-0 bg-white border-e border-slate-200 sticky top-16 h-[calc(100vh-4rem)] flex-col justify-between z-20">
         <div className="p-4 overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="w-full mb-3 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-200 text-xs font-bold text-slate-500 transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+              <span>{lang === "ar" ? "بحث سريع..." : "Quick search..."}</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500">
+              Ctrl K
+            </kbd>
+          </button>
+
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-3 mb-2">
             {t("nav.managementPortal", { lng: lang })}
           </div>
@@ -573,6 +603,19 @@ export const AdminLayout: React.FC = () => {
       <UserProfileModal
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}
+      />
+
+      {/* Global Ctrl+K Command Palette */}
+      <CommandPalette
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        lang={lang}
+        navItems={visibleMenuItems.map((m) => ({ id: m.id, label: m.label }))}
+        procedures={procedures || []}
+        workflowInstances={workflowInstances || []}
+        announcements={announcements || []}
+        savedReports={savedReports || []}
+        onNavigate={(modId) => setCurrentModule(modId)}
       />
     </div>
   );

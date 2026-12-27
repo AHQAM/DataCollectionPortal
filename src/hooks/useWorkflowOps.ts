@@ -264,5 +264,51 @@ export const useWorkflowOps = () => {
         };
       }
     },
+
+    addWorkflowComment: async (
+      instanceId: string,
+      text: string,
+    ): Promise<{ success: boolean; message?: string }> => {
+      try {
+        await workflowApi.addWorkflowComment(instanceId, text);
+        return { success: true };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to post comment."),
+        };
+      }
+    },
+
+    bulkApproveWorkflowInstances: async (
+      instanceIds: string[],
+      comment?: string,
+    ): Promise<{
+      success: boolean;
+      approvedCount?: number;
+      failedCount?: number;
+      message?: string;
+    }> => {
+      try {
+        const res = await workflowApi.bulkApproveWorkflowInstances(
+          instanceIds,
+          comment,
+        );
+        logAudit("WORKFLOW_BULK_APPROVED", "WORKFLOW", "BULK", {
+          approvedCount: res.approvedIds.length,
+          failedCount: res.failed.length,
+        });
+        return {
+          success: true,
+          approvedCount: res.approvedIds.length,
+          failedCount: res.failed.length,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to bulk approve requests."),
+        };
+      }
+    },
   };
 };

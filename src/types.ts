@@ -228,6 +228,15 @@ export interface ApprovalActionEntry {
   timestamp: string;
 }
 
+export interface WorkflowComment {
+  commentId: string;
+  authorId: string;
+  authorNameAr: string;
+  authorNameEn: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface WorkflowInstance {
   instanceId: string;
   referenceNo: string;
@@ -257,6 +266,7 @@ export interface WorkflowInstance {
   escalatedAt?: string | null;
   escalationCount?: number;
   approvalHistory: ApprovalActionEntry[];
+  comments?: WorkflowComment[];
   createdAt: string;
   submittedAt: string;
   completedAt?: string | null;

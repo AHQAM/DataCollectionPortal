@@ -72,6 +72,18 @@ class AdminPortalScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/announcements'),
+                icon: const Icon(Icons.campaign_outlined),
+                label: const Text('Company Hub / التعميمات والسياسات'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               ElevatedButton.icon(
                 onPressed: () => _launchAdminPortal(context),
                 icon: const Icon(Icons.open_in_browser),

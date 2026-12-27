@@ -123,6 +123,18 @@ class WorkflowsRepository {
     });
     return Map<String, dynamic>.from(result.data as Map);
   }
+
+  Future<Map<String, dynamic>> addWorkflowComment({
+    required String instanceId,
+    required String text,
+  }) async {
+    final callable = _functions.httpsCallable('addWorkflowComment');
+    final result = await callable.call<dynamic>({
+      'instanceId': instanceId,
+      'text': text.trim(),
+    });
+    return Map<String, dynamic>.from(result.data as Map);
+  }
 }
 
 final workflowsRepositoryProvider = Provider<WorkflowsRepository>((ref) {

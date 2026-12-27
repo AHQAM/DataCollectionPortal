@@ -12,6 +12,7 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/sync/presentation/failed_submissions_screen.dart';
 import '../../features/workflows/presentation/workflows_hub_screen.dart';
 import '../../features/workflows/presentation/workflow_detail_loader_screen.dart';
+import '../../features/announcements/presentation/announcements_screen.dart';
 
 part 'app_router.g.dart';
 
@@ -108,6 +109,10 @@ GoRouter appRouter(Ref ref) {
         builder: (context, state) => WorkflowDetailLoaderScreen(
           instanceId: state.pathParameters['instanceId']!,
         ),
+      ),
+      GoRoute(
+        path: '/announcements',
+        builder: (context, state) => const AnnouncementsScreen(),
       ),
     ],
   );

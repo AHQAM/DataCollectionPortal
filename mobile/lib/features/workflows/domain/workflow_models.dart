@@ -222,6 +222,36 @@ class ApprovalActionEntryModel {
   }
 }
 
+class WorkflowCommentModel {
+  final String commentId;
+  final String authorId;
+  final String authorNameAr;
+  final String authorNameEn;
+  final String text;
+  final DateTime? createdAt;
+
+  const WorkflowCommentModel({
+    required this.commentId,
+    required this.authorId,
+    required this.authorNameAr,
+    required this.authorNameEn,
+    required this.text,
+    this.createdAt,
+  });
+
+  factory WorkflowCommentModel.fromMap(Map<String, dynamic> map) {
+    final ar = (map['authorNameAr'] ?? map['authorId'] ?? '').toString();
+    return WorkflowCommentModel(
+      commentId: (map['commentId'] ?? '').toString(),
+      authorId: (map['authorId'] ?? '').toString(),
+      authorNameAr: ar,
+      authorNameEn: (map['authorNameEn'] ?? ar).toString(),
+      text: (map['text'] ?? '').toString(),
+      createdAt: _parseTimestamp(map['createdAt']),
+    );
+  }
+}
+
 class WorkflowInstanceModel {
   final String instanceId;
   final String referenceNo;
@@ -241,6 +271,7 @@ class WorkflowInstanceModel {
   final DateTime? slaDueAt;
   final int escalationCount;
   final List<ApprovalActionEntryModel> approvalHistory;
+  final List<WorkflowCommentModel> comments;
   final DateTime? submittedAt;
 
   const WorkflowInstanceModel({
@@ -262,6 +293,7 @@ class WorkflowInstanceModel {
     this.slaDueAt,
     this.escalationCount = 0,
     required this.approvalHistory,
+    this.comments = const [],
     this.submittedAt,
   });
 
@@ -277,6 +309,9 @@ class WorkflowInstanceModel {
         : [];
     final rawHistory = data['approvalHistory'] is List
         ? data['approvalHistory'] as List
+        : [];
+    final rawComments = data['comments'] is List
+        ? data['comments'] as List
         : [];
     final rawApprovers = data['currentApproverIds'] is List
         ? data['currentApproverIds'] as List
@@ -319,6 +354,12 @@ class WorkflowInstanceModel {
           .map(
             (h) =>
                 ApprovalActionEntryModel.fromMap(Map<String, dynamic>.from(h)),
+          )
+          .toList(),
+      comments: rawComments
+          .whereType<Map>()
+          .map(
+            (c) => WorkflowCommentModel.fromMap(Map<String, dynamic>.from(c)),
           )
           .toList(),
       submittedAt: _parseTimestamp(data['submittedAt'] ?? data['createdAt']),
