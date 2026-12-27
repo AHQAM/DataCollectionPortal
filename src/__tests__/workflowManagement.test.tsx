@@ -211,4 +211,29 @@ describe("AdminWorkflows Component", () => {
       screen.getByText(/Create Configurable Procedure/i),
     ).toBeInTheDocument();
   });
+
+  it("opens Starter Templates library and creates a draft from a template", async () => {
+    const user = userEvent.setup();
+    render(<AdminWorkflows />);
+
+    await user.click(
+      screen.getByRole("button", { name: /Starter Templates/i }),
+    );
+    expect(
+      screen.getByText(/Company Starter Procedure Templates/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Employee Leave Request")).toBeInTheDocument();
+
+    const quickDraftButtons = screen.getAllByRole("button", {
+      name: /Quick Draft/i,
+    });
+    await user.click(quickDraftButtons[0]);
+
+    expect(saveProcedure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: "HR_LEAVE",
+        category: "HR",
+      }),
+    );
+  });
 });

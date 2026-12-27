@@ -11,12 +11,14 @@ import {
 } from "../../../types";
 import { ProcedureFieldsEditor } from "./ProcedureFieldsEditor";
 import { ApprovalStepsEditor } from "./ApprovalStepsEditor";
+import { ProcedureTemplate } from "./procedureTemplates";
 
 interface ProcedureBuilderModalProps {
   isOpen: boolean;
   onClose: () => void;
   lang: "ar" | "en";
   editingProcedure: ProcedureDefinition | null;
+  initialTemplate?: ProcedureTemplate | null;
   departments: Department[];
   roles: CustomRole[];
   users: User[];
@@ -40,6 +42,7 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
   onClose,
   lang,
   editingProcedure,
+  initialTemplate = null,
   departments,
   roles,
   users,
@@ -77,6 +80,18 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
       setApprovalSteps(editingProcedure.approvalSteps || []);
       setVisibleDepartmentIds(editingProcedure.visibility?.departmentIds || []);
       setVisibleRoleIds(editingProcedure.visibility?.roleIds || []);
+    } else if (initialTemplate) {
+      setCode(initialTemplate.code);
+      setDepartmentId("");
+      setCategory(initialTemplate.category);
+      setTitleAr(initialTemplate.titleAr);
+      setTitleEn(initialTemplate.titleEn);
+      setDescriptionAr(initialTemplate.descriptionAr);
+      setDescriptionEn(initialTemplate.descriptionEn);
+      setFields(initialTemplate.fields.map((f) => ({ ...f })));
+      setApprovalSteps(initialTemplate.approvalSteps.map((s) => ({ ...s })));
+      setVisibleDepartmentIds([]);
+      setVisibleRoleIds([]);
     } else {
       setCode("");
       setDepartmentId("");
@@ -112,7 +127,7 @@ export const ProcedureBuilderModal: React.FC<ProcedureBuilderModalProps> = ({
         },
       ]);
     }
-  }, [isOpen, editingProcedure]);
+  }, [isOpen, editingProcedure, initialTemplate]);
 
   if (!isOpen) return null;
 

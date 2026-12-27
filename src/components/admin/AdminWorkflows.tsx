@@ -10,6 +10,7 @@ import {
   Clock,
   FolderKanban,
   BellRing,
+  Sparkles,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { resolveEffectivePermissions } from "../../utils/orgPermissions";
@@ -23,6 +24,8 @@ import { WorkflowInboxTab } from "./workflows/WorkflowInboxTab";
 import { ProcedureBuilderModal } from "./workflows/ProcedureBuilderModal";
 import { SubmitProcedureModal } from "./workflows/SubmitProcedureModal";
 import { WorkflowDetailModal } from "./workflows/WorkflowDetailModal";
+import { ProcedureTemplatePickerModal } from "./workflows/ProcedureTemplatePickerModal";
+import { ProcedureTemplate } from "./workflows/procedureTemplates";
 
 type ActiveTab = "catalog" | "inbox" | "my_requests" | "all";
 
@@ -69,6 +72,9 @@ export const AdminWorkflows: React.FC = () => {
   } | null>(null);
 
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<ProcedureTemplate | null>(null);
   const [editingProcedure, setEditingProcedure] =
     useState<ProcedureDefinition | null>(null);
   const [submittingProcedure, setSubmittingProcedure] =
@@ -144,12 +150,38 @@ export const AdminWorkflows: React.FC = () => {
     if (res.success) {
       setBuilderOpen(false);
       setEditingProcedure(null);
+      setSelectedTemplate(null);
       notify(
         "success",
         isAr ? "تم حفظ الإجراء بنجاح." : "Procedure saved successfully.",
       );
     } else {
       notify("error", res.message || (isAr ? "فشل الحفظ." : "Save failed."));
+    }
+  };
+
+  const handleQuickCreateTemplate = async (tpl: ProcedureTemplate) => {
+    const res = await saveProcedure({
+      code: tpl.code,
+      departmentId: null,
+      category: tpl.category,
+      titleAr: tpl.titleAr,
+      titleEn: tpl.titleEn,
+      descriptionAr: tpl.descriptionAr,
+      descriptionEn: tpl.descriptionEn,
+      fields: tpl.fields,
+      approvalSteps: tpl.approvalSteps,
+    });
+    if (res.success) {
+      setTemplatePickerOpen(false);
+      notify(
+        "success",
+        isAr
+          ? `تم إنشاء المسودة "${tpl.titleAr}" بنجاح. يمكنك تعديلها ونشرها الآن.`
+          : `Draft "${tpl.titleEn}" created. You can customize and publish it now.`,
+      );
+    } else {
+      notify("error", res.message || "Failed to import template.");
     }
   };
 
@@ -323,8 +355,17 @@ export const AdminWorkflows: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setTemplatePickerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 text-xs font-extrabold cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-purple-700" />
+              <span>{isAr ? "قوالب جاهزة" : "Starter Templates"}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setEditingProcedure(null);
+                setSelectedTemplate(null);
                 setBuilderOpen(true);
               }}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white text-xs font-extrabold shadow-sm cursor-pointer"
@@ -584,13 +625,28 @@ export const AdminWorkflows: React.FC = () => {
         onClose={() => {
           setBuilderOpen(false);
           setEditingProcedure(null);
+          setSelectedTemplate(null);
         }}
         lang={lang}
         editingProcedure={editingProcedure}
+        initialTemplate={selectedTemplate}
         departments={departments}
         roles={roles}
         users={users}
         onSave={handleSaveProcedure}
+      />
+
+      <ProcedureTemplatePickerModal
+        isOpen={templatePickerOpen}
+        onClose={() => setTemplatePickerOpen(false)}
+        lang={lang}
+        onCustomizeTemplate={(tpl) => {
+          setTemplatePickerOpen(false);
+          setEditingProcedure(null);
+          setSelectedTemplate(tpl);
+          setBuilderOpen(true);
+        }}
+        onQuickCreateTemplate={handleQuickCreateTemplate}
       />
 
       <SubmitProcedureModal
