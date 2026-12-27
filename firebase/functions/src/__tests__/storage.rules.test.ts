@@ -79,4 +79,30 @@ describe("Storage access rules", () => {
     const importRef = ref(admin.storage(), "imports/REQ-1/IMP-1/users.csv");
     await assertFails(deleteObject(importRef));
   });
+
+  it("allows authenticated employees to upload workflow attachments to own path only", async () => {
+    const emp = testEnv.authenticatedContext("emp-1", { role: "REP" });
+    const other = testEnv.authenticatedContext("emp-2", { role: "REP" });
+
+    await assertSucceeds(
+      uploadBytes(
+        ref(emp.storage(), "workflow-attachments/emp-1/invoice.pdf"),
+        new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+      ),
+    );
+
+    await assertFails(
+      uploadBytes(
+        ref(other.storage(), "workflow-attachments/emp-1/spoof.pdf"),
+        new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+      ),
+    );
+
+    await assertFails(
+      uploadBytes(
+        ref(emp.storage(), "workflow-attachments/emp-1/script.js"),
+        new Blob(["alert(1)"], { type: "application/javascript" }),
+      ),
+    );
+  });
 });

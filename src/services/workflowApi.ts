@@ -4,6 +4,7 @@ import {
   ApprovalStepDefinition,
   ProcedureField,
   ProcedureVisibility,
+  WorkflowAttachment,
   WorkflowStatus,
 } from "../types";
 
@@ -52,6 +53,7 @@ export const workflowApi = {
     procedureId: string;
     formData: Record<string, unknown>;
     comment?: string;
+    attachments?: WorkflowAttachment[];
   }) => {
     const fn = httpsCallable(functions, "submitWorkflowInstance");
     const res = await fn(payload);
@@ -68,6 +70,7 @@ export const workflowApi = {
     action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
     comment?: string;
     targetApproverId?: string;
+    signatureDataUrl?: string | null;
   }) => {
     const fn = httpsCallable(functions, "actOnWorkflowInstance");
     const res = await fn(payload);
@@ -78,6 +81,7 @@ export const workflowApi = {
     instanceId: string;
     formData: Record<string, unknown>;
     comment?: string;
+    attachments?: WorkflowAttachment[];
   }) => {
     const fn = httpsCallable(functions, "resubmitWorkflowInstance");
     const res = await fn(payload);

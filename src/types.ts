@@ -130,6 +130,15 @@ export type WorkflowActionType =
   | "ESCALATED"
   | "CANCELLED";
 
+export interface WorkflowAttachment {
+  id: string;
+  name: string;
+  url: string;
+  contentType: string;
+  sizeBytes?: number;
+  uploadedAt?: string;
+}
+
 export interface ApprovalActionEntry {
   stepIndex: number;
   stepNameAr: string;
@@ -139,6 +148,7 @@ export interface ApprovalActionEntry {
   actorNameEn: string;
   action: WorkflowActionType;
   comment?: string;
+  signatureDataUrl?: string | null;
   timestamp: string;
 }
 
@@ -158,6 +168,7 @@ export interface WorkflowInstance {
   requesterDepartmentId?: string | null;
   status: WorkflowStatus;
   formData: Record<string, unknown>;
+  attachments?: WorkflowAttachment[];
   fieldsSnapshot: ProcedureField[];
   approvalStepsSnapshot: ApprovalStepDefinition[];
   currentStepIndex: number;

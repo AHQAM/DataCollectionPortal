@@ -16,6 +16,63 @@ import {
 
 type WorkflowAction = "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
 
+interface WorkflowAttachment {
+  id: string;
+  name: string;
+  url: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+function sanitizeAttachments(raw: unknown): WorkflowAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WorkflowAttachment[] = [];
+  for (const item of raw.slice(0, 10)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const a = item as Record<string, unknown>;
+    const url = typeof a.url === "string" ? a.url.trim() : "";
+    if (!url.startsWith("https://") && !url.startsWith("http://")) continue;
+    out.push({
+      id:
+        typeof a.id === "string" && a.id.trim()
+          ? a.id.trim().slice(0, 64)
+          : `att_${out.length + 1}`,
+      name:
+        typeof a.name === "string" && a.name.trim()
+          ? a.name.trim().slice(0, 180)
+          : "attachment",
+      url: url.slice(0, 2048),
+      contentType:
+        typeof a.contentType === "string" && a.contentType.trim()
+          ? a.contentType.trim().slice(0, 120)
+          : "application/octet-stream",
+      sizeBytes:
+        typeof a.sizeBytes === "number" && Number.isFinite(a.sizeBytes)
+          ? Math.max(0, Math.round(a.sizeBytes))
+          : 0,
+      uploadedAt:
+        typeof a.uploadedAt === "string" && a.uploadedAt.trim()
+          ? a.uploadedAt.trim().slice(0, 64)
+          : new Date().toISOString(),
+    });
+  }
+  return out;
+}
+
+function sanitizeSignatureDataUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("data:image/png;base64,")) return null;
+  if (trimmed.length > 65536) {
+    throw new HttpsError(
+      "invalid-argument",
+      "التوقيع الإلكتروني يتجاوز الحجم المسموح. | Signature image is too large (max 64 KB).",
+    );
+  }
+  return trimmed;
+}
+
 function isUserAllowedForProcedure(
   visibility: ProcedureVisibility | undefined,
   userData: Record<string, unknown>,
@@ -79,7 +136,7 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
     );
   }
 
-  const { procedureId, formData, comment } = data || {};
+  const { procedureId, formData, comment, attachments } = data || {};
   if (typeof procedureId !== "string" || !procedureId.trim()) {
     throw new HttpsError("invalid-argument", "procedureId is required.");
   }
@@ -195,6 +252,7 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
       requesterDepartmentId: userData.departmentId || null,
       status,
       formData: validFormData,
+      attachments: sanitizeAttachments(attachments),
       fieldsSnapshot: fields,
       approvalStepsSnapshot: approvalSteps,
       currentStepIndex: 0,
@@ -239,7 +297,8 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
     throw new HttpsError("unauthenticated", "Authentication required.");
   }
 
-  const { instanceId, action, comment, targetApproverId } = data || {};
+  const { instanceId, action, comment, targetApproverId, signatureDataUrl } =
+    data || {};
   if (typeof instanceId !== "string" || !instanceId.trim()) {
     throw new HttpsError("invalid-argument", "instanceId is required.");
   }
@@ -264,6 +323,8 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
   const isAdmin = context.auth.token.role === USER_ROLES.ADMIN;
   const cleanComment =
     typeof comment === "string" ? comment.trim().slice(0, 1000) : "";
+  const cleanSignature =
+    action === "APPROVE" ? sanitizeSignatureDataUrl(signatureDataUrl) : null;
 
   const actorDoc = await db.collection("users").doc(actorId).get();
   const actorData = actorDoc.exists ? actorDoc.data()! : {};
@@ -414,6 +475,7 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
         action === "REASSIGN"
           ? `${cleanComment ? cleanComment + " — " : ""}→ ${reassignTargetName}`
           : cleanComment,
+      ...(cleanSignature ? { signatureDataUrl: cleanSignature } : {}),
       timestamp: nowIso,
     });
 
@@ -524,7 +586,7 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
     throw new HttpsError("unauthenticated", "Authentication required.");
   }
 
-  const { instanceId, formData, comment } = data || {};
+  const { instanceId, formData, comment, attachments } = data || {};
   if (typeof instanceId !== "string" || !instanceId.trim()) {
     throw new HttpsError("invalid-argument", "instanceId is required.");
   }
@@ -625,6 +687,9 @@ export const resubmitWorkflowInstance = onCallGen2(async (data, context) => {
 
     tx.update(instanceRef, {
       formData: validFormData,
+      ...(attachments !== undefined
+        ? { attachments: sanitizeAttachments(attachments) }
+        : {}),
       status: "PendingApproval",
       currentApproverIds: approvers,
       participantIds: participants,

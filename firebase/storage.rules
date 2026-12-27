@@ -130,5 +130,18 @@ service firebase.storage {
       allow create: if isAdmin() && isValidFileSize() && isImage();
       allow update, delete: if false;
     }
+
+    // ============================================================
+    // WORKFLOW ATTACHMENTS: /workflow-attachments/{userId}/{filename}
+    // Authenticated employees upload to own folder (<= 10 MB, image/PDF/Excel/CSV)
+    // ============================================================
+    match /workflow-attachments/{userId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.auth.uid == userId
+        && isValidFileSize()
+        && isAllowedType();
+      allow update, delete: if isAdmin();
+    }
   }
 }

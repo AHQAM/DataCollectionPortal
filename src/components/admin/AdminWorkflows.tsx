@@ -224,12 +224,14 @@ export const AdminWorkflows: React.FC = () => {
   const handleSubmitOrResubmit = async (payload: {
     formData: Record<string, unknown>;
     comment: string;
+    attachments: NonNullable<WorkflowInstance["attachments"]>;
   }) => {
     if (resubmittingInstance) {
       const res = await resubmitWorkflowInstance({
         instanceId: resubmittingInstance.instanceId,
         formData: payload.formData,
         comment: payload.comment || undefined,
+        attachments: payload.attachments,
       });
       if (res.success) {
         setResubmittingInstance(null);
@@ -250,6 +252,7 @@ export const AdminWorkflows: React.FC = () => {
       procedureId: submittingProcedure.procedureId,
       formData: payload.formData,
       comment: payload.comment || undefined,
+      attachments: payload.attachments,
     });
     if (res.success) {
       setSubmittingProcedure(null);
@@ -270,6 +273,7 @@ export const AdminWorkflows: React.FC = () => {
     action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
     comment?: string;
     targetApproverId?: string;
+    signatureDataUrl?: string | null;
   }) => {
     const res = await actOnWorkflowInstance(payload);
     if (res.success) {
@@ -656,6 +660,7 @@ export const AdminWorkflows: React.FC = () => {
           setResubmittingInstance(null);
         }}
         lang={lang}
+        currentUserId={currentUserId}
         procedure={submittingProcedure}
         resubmitInstance={resubmittingInstance}
         onSubmit={handleSubmitOrResubmit}

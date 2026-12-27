@@ -3,6 +3,7 @@ import {
   ApprovalStepDefinition,
   ProcedureField,
   ProcedureVisibility,
+  WorkflowAttachment,
   WorkflowStatus,
 } from "../types";
 import { logAudit } from "../utils/audit";
@@ -101,6 +102,7 @@ export const useWorkflowOps = () => {
       procedureId: string;
       formData: Record<string, unknown>;
       comment?: string;
+      attachments?: WorkflowAttachment[];
     }): Promise<{
       success: boolean;
       instanceId?: string;
@@ -133,6 +135,7 @@ export const useWorkflowOps = () => {
       action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
       comment?: string;
       targetApproverId?: string;
+      signatureDataUrl?: string | null;
     }): Promise<{
       success: boolean;
       status?: WorkflowStatus;
@@ -156,6 +159,7 @@ export const useWorkflowOps = () => {
       instanceId: string;
       formData: Record<string, unknown>;
       comment?: string;
+      attachments?: WorkflowAttachment[];
     }): Promise<{ success: boolean; message?: string }> => {
       try {
         await workflowApi.resubmitWorkflowInstance(payload);

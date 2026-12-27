@@ -10,6 +10,7 @@ import {
   Clock,
   FileText,
   History,
+  Paperclip,
 } from "lucide-react";
 import { Department, User, WorkflowInstance } from "../../../types";
 import {
@@ -17,6 +18,7 @@ import {
   WORKFLOW_ACTION_LABELS,
   WORKFLOW_STATUS_META,
 } from "./workflowConstants";
+import { SignaturePad } from "./SignaturePad";
 
 interface WorkflowDetailModalProps {
   isOpen: boolean;
@@ -31,6 +33,7 @@ interface WorkflowDetailModalProps {
     action: "APPROVE" | "REJECT" | "RETURN" | "REASSIGN";
     comment?: string;
     targetApproverId?: string;
+    signatureDataUrl?: string | null;
   }) => Promise<void>;
   onCancel: (instanceId: string, reason?: string) => Promise<void>;
   onOpenResubmit: (instance: WorkflowInstance) => void;
@@ -76,6 +79,7 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
 }) => {
   const isAr = lang === "ar";
   const [comment, setComment] = useState("");
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [reassignUserId, setReassignUserId] = useState("");
   const [showReassign, setShowReassign] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -158,8 +162,10 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
         action,
         comment: comment.trim() || undefined,
         targetApproverId: action === "REASSIGN" ? reassignUserId : undefined,
+        signatureDataUrl: action === "APPROVE" ? signatureDataUrl : undefined,
       });
       setComment("");
+      setSignatureDataUrl(null);
       setReassignUserId("");
       setShowReassign(false);
     } finally {
@@ -196,11 +202,16 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
     const historyRows = instance.approvalHistory
       .map((h) => {
         const actionLabel = WORKFLOW_ACTION_LABELS[h.action];
+        const sigHtml =
+          h.signatureDataUrl &&
+          h.signatureDataUrl.startsWith("data:image/png;base64,")
+            ? `<div style="margin-top:6px"><img src="${escapeHtml(h.signatureDataUrl)}" alt="Signature" style="max-height:44px;border:1px solid #e2e8f0;border-radius:4px;padding:2px;" /></div>`
+            : "";
         return `<tr>
           <td>${escapeHtml(isAr ? h.stepNameAr : h.stepNameEn)}</td>
           <td>${escapeHtml(isAr ? h.actorNameAr : h.actorNameEn)}</td>
           <td>${escapeHtml(isAr ? actionLabel.ar : actionLabel.en)}</td>
-          <td>${escapeHtml(h.comment || "—")}</td>
+          <td>${escapeHtml(h.comment || "—")}${sigHtml}</td>
           <td>${escapeHtml(new Date(h.timestamp).toLocaleString(isAr ? "ar-SA" : "en-US"))}</td>
         </tr>`;
       })
@@ -346,6 +357,47 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
           </div>
         </div>
 
+        {/* Attachments */}
+        {instance.attachments && instance.attachments.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+              <Paperclip className="w-4 h-4 text-purple-700" />
+              <span>
+                {isAr
+                  ? `المرفقات الداعمة (${instance.attachments.length})`
+                  : `Supporting Attachments (${instance.attachments.length})`}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {instance.attachments.map((att) => {
+                const isImg = att.contentType.startsWith("image/");
+                return (
+                  <a
+                    key={att.id}
+                    href={att.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:border-purple-300 transition-colors"
+                  >
+                    {isImg ? (
+                      <img
+                        src={att.url}
+                        alt={att.name}
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    ) : (
+                      <Paperclip className="w-5 h-5 text-purple-700 shrink-0" />
+                    )}
+                    <span className="text-xs font-bold text-purple-900 truncate">
+                      {att.name}
+                    </span>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Approval Progress & History */}
         <div className="space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
@@ -379,6 +431,15 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
                   {entry.comment && (
                     <div className="text-[11px] bg-slate-50 border border-slate-100 rounded-lg p-2 text-slate-700">
                       {entry.comment}
+                    </div>
+                  )}
+                  {entry.signatureDataUrl && (
+                    <div className="pt-1">
+                      <img
+                        src={entry.signatureDataUrl}
+                        alt={isAr ? "توقيع المعتمد" : "Approver signature"}
+                        className="h-12 max-w-[200px] object-contain border border-slate-200 rounded-lg bg-slate-50 p-1"
+                      />
                     </div>
                   )}
                 </div>
@@ -419,6 +480,14 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
+            )}
+
+            {isCurrentApprover && (
+              <SignaturePad
+                lang={lang}
+                value={signatureDataUrl}
+                onChange={setSignatureDataUrl}
+              />
             )}
 
             {showReassign && isCurrentApprover && (
