@@ -11,6 +11,7 @@ import '../../features/forms/presentation/dynamic_form_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/sync/presentation/failed_submissions_screen.dart';
 import '../../features/workflows/presentation/workflows_hub_screen.dart';
+import '../../features/workflows/presentation/workflow_detail_loader_screen.dart';
 
 part 'app_router.g.dart';
 
@@ -101,6 +102,12 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: '/workflows',
         builder: (context, state) => const WorkflowsHubScreen(),
+      ),
+      GoRoute(
+        path: '/workflows/:instanceId',
+        builder: (context, state) => WorkflowDetailLoaderScreen(
+          instanceId: state.pathParameters['instanceId']!,
+        ),
       ),
     ],
   );

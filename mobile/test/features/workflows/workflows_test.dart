@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:mobile/core/services/fcm_service.dart';
 import 'package:mobile/features/auth/domain/user_model.dart';
 import 'package:mobile/features/auth/presentation/auth_controller.dart';
+import 'package:mobile/features/workflows/data/workflow_drafts_store.dart';
 import 'package:mobile/features/workflows/data/workflows_repository.dart';
 import 'package:mobile/features/workflows/domain/workflow_models.dart';
 import 'package:mobile/features/workflows/presentation/submit_procedure_screen.dart';
@@ -178,6 +180,48 @@ void main() {
           comment: '',
         ),
       ).called(1);
+    });
+
+    test('resolves FCM deep-link routes for workflow notifications', () {
+      expect(
+        FcmService.resolveNotificationRoute({
+          'instanceId': 'WF-999',
+        }, 'Approval'),
+        '/workflows/WF-999',
+      );
+      expect(
+        FcmService.resolveNotificationRoute({'requestId': 'REQ-1'}, 'Campaign'),
+        contains('/request/REQ-1/records'),
+      );
+      expect(
+        FcmService.resolveNotificationRoute({}, 'General'),
+        '/notifications',
+      );
+    });
+
+    test('queues offline procedure drafts and flushes them on sync', () async {
+      final store = WorkflowDraftsStore();
+      final mockRepo = MockWorkflowsRepository();
+      when(
+        () => mockRepo.submitWorkflowInstance(
+          procedureId: any(named: 'procedureId'),
+          formData: any(named: 'formData'),
+          comment: any(named: 'comment'),
+        ),
+      ).thenAnswer((_) async => {'success': true, 'instanceId': 'WF-SYNCED'});
+
+      await store.saveDraft(
+        procedureId: 'MERCH_OOS',
+        procedureTitleAr: 'بلاغ نفاد',
+        procedureTitleEn: 'OOS Alert',
+        formData: {'store_name': 'Hyper 1'},
+        comment: 'Saved offline',
+      );
+      expect(store.getAllDrafts().length, 1);
+
+      final synced = await store.flushPendingDrafts(mockRepo);
+      expect(synced, 1);
+      expect(store.getAllDrafts(), isEmpty);
     });
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/error_formatter.dart';
+import '../data/workflow_drafts_store.dart';
 import '../data/workflows_repository.dart';
 import '../domain/workflow_models.dart';
 
@@ -42,6 +43,33 @@ class _SubmitProcedureScreenState extends ConsumerState<SubmitProcedureScreen> {
   void dispose() {
     _commentController.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveOfflineDraft(bool isArabic) async {
+    final proc = widget.procedure;
+    if (proc == null) return;
+    await ref
+        .read(workflowDraftsStoreProvider)
+        .saveDraft(
+          procedureId: proc.procedureId,
+          procedureTitleAr: proc.titleAr,
+          procedureTitleEn: proc.titleEn,
+          formData: _values,
+          comment: _commentController.text,
+        );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppConstants.primaryColor,
+          content: Text(
+            isArabic
+                ? 'تم حفظ المسودة محلياً للمزامنة لاحقاً.'
+                : 'Saved offline draft for later sync.',
+          ),
+        ),
+      );
+      Navigator.of(context).pop(true);
+    }
   }
 
   Future<void> _submit(bool isArabic) async {
@@ -270,6 +298,22 @@ class _SubmitProcedureScreenState extends ConsumerState<SubmitProcedureScreen> {
                 ),
               ),
             ),
+            if (widget.procedure != null &&
+                widget.resubmitInstance == null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: _submitting
+                      ? null
+                      : () => _saveOfflineDraft(isArabic),
+                  icon: const Icon(Icons.offline_pin_outlined),
+                  label: Text(
+                    isArabic ? 'حفظ كمسودة بدون اتصال' : 'Save Offline Draft',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

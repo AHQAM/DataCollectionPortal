@@ -123,6 +123,21 @@ class FcmService {
     }
   }
 
+  static String resolveNotificationRoute(
+    Map<String, dynamic> data,
+    String title,
+  ) {
+    final instanceId = data['instanceId'];
+    if (instanceId != null && instanceId.toString().isNotEmpty) {
+      return '/workflows/${Uri.encodeComponent(instanceId.toString())}';
+    }
+    final requestId = data['requestId'];
+    if (requestId != null && requestId.toString().isNotEmpty) {
+      return '/request/$requestId/records?activityId=$requestId&title=${Uri.encodeComponent(title)}';
+    }
+    return '/notifications';
+  }
+
   /// Setup foreground message listener to show in-app banner/SnackBar
   void setupForegroundNotificationHandler({
     required GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey,
@@ -146,7 +161,7 @@ class FcmService {
 
       final title = notification.title ?? 'إشعار جديد';
       final body = notification.body ?? '';
-      final requestId = message.data['requestId'];
+      final targetRoute = resolveNotificationRoute(message.data, title);
 
       messenger.showSnackBar(
         SnackBar(
@@ -195,13 +210,7 @@ class FcmService {
             label: 'عرض',
             textColor: AppConstants.accentColor,
             onPressed: () {
-              if (requestId != null && requestId.toString().isNotEmpty) {
-                router.push(
-                  '/request/$requestId/records?activityId=$requestId&title=${Uri.encodeComponent(title)}',
-                );
-              } else {
-                router.push('/notifications');
-              }
+              router.push(targetRoute);
             },
           ),
         ),
@@ -230,16 +239,8 @@ class FcmService {
   }
 
   void _handleNotificationClick(RemoteMessage message, GoRouter router) {
-    final requestId = message.data['requestId'];
     final title = message.notification?.title ?? 'الطلب';
-
-    if (requestId != null && requestId.toString().isNotEmpty) {
-      router.push(
-        '/request/$requestId/records?activityId=$requestId&title=${Uri.encodeComponent(title)}',
-      );
-    } else {
-      router.push('/notifications');
-    }
+    router.push(resolveNotificationRoute(message.data, title));
   }
 
   void dispose() {

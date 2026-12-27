@@ -12,6 +12,7 @@ class HiveService {
   static const String recordsBoxName = 'recordsBox';
   static const String syncQueueBoxName = 'syncQueueBox';
   static const String failedSyncQueueBoxName = 'failedSyncQueueBox';
+  static const String workflowDraftsBoxName = 'workflowDraftsBox';
 
   static const String _encryptionKeyName = 'hive_encryption_key';
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
@@ -24,6 +25,7 @@ class HiveService {
     await Hive.openBox(recordsBoxName, encryptionCipher: cipher);
     await Hive.openBox(syncQueueBoxName, encryptionCipher: cipher);
     await Hive.openBox(failedSyncQueueBoxName, encryptionCipher: cipher);
+    await Hive.openBox(workflowDraftsBoxName, encryptionCipher: cipher);
   }
 
   Future<List<int>> _loadOrCreateEncryptionKey() async {
@@ -44,12 +46,16 @@ class HiveService {
   Box get recordsBox => Hive.box(recordsBoxName);
   Box get syncQueueBox => Hive.box(syncQueueBoxName);
   Box get failedSyncQueueBox => Hive.box(failedSyncQueueBoxName);
+  Box get workflowDraftsBox => Hive.box(workflowDraftsBoxName);
 
   Future<void> clearAll() async {
     await requestsBox.clear();
     await recordsBox.clear();
     await syncQueueBox.clear();
     await failedSyncQueueBox.clear();
+    if (Hive.isBoxOpen(workflowDraftsBoxName)) {
+      await workflowDraftsBox.clear();
+    }
   }
 }
 

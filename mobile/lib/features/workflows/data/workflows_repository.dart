@@ -53,6 +53,20 @@ class WorkflowsRepository {
         });
   }
 
+  Stream<WorkflowInstanceModel?> watchWorkflowInstanceById(String instanceId) {
+    return _firestore
+        .collection(AppConstants.workflowInstancesCollection)
+        .doc(instanceId)
+        .snapshots()
+        .map((snap) {
+          if (!snap.exists || snap.data() == null) return null;
+          return WorkflowInstanceModel.fromFirestore(
+            snap.id,
+            Map<String, dynamic>.from(snap.data()!),
+          );
+        });
+  }
+
   Future<Map<String, dynamic>> submitWorkflowInstance({
     required String procedureId,
     required Map<String, dynamic> formData,
@@ -134,3 +148,12 @@ final myWorkflowInstancesProvider = StreamProvider<List<WorkflowInstanceModel>>(
     return ref.watch(workflowsRepositoryProvider).watchMyWorkflows(user.uid);
   },
 );
+
+final workflowInstanceByIdProvider =
+    StreamProvider.family<WorkflowInstanceModel?, String>((ref, instanceId) {
+      final user = ref.watch(authControllerProvider).value;
+      if (user == null) return const Stream.empty();
+      return ref
+          .watch(workflowsRepositoryProvider)
+          .watchWorkflowInstanceById(instanceId);
+    });
