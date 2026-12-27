@@ -122,3 +122,11 @@ export {
 } from "./biManagement";
 export { exportBiDataset } from "./biConnector";
 export { sendExecutiveBiDigestNow } from "./biDigestEngine";
+
+// Company Announcements, Policy Hub & Read Acknowledgements
+export {
+  saveAnnouncement,
+  publishAnnouncement,
+  archiveAnnouncement,
+  acknowledgeAnnouncement,
+} from "./announcementManagement";

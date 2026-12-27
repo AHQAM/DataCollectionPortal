@@ -5,6 +5,7 @@ import {
   Building2,
   ClipboardCheck,
   FilePlus,
+  Megaphone,
   Network,
   Settings,
 } from "lucide-react";
@@ -14,6 +15,7 @@ interface DashboardBannerProps {
   onNavigate: (module: string) => void;
   role?: string;
   pendingApprovalCount?: number;
+  pendingAnnouncementCount?: number;
   canManageOrg?: boolean;
 }
 
@@ -22,6 +24,7 @@ export const DashboardBanner: React.FC<DashboardBannerProps> = ({
   onNavigate,
   role,
   pendingApprovalCount = 0,
+  pendingAnnouncementCount = 0,
   canManageOrg = false,
 }) => {
   const { t, i18n } = useTranslation();
@@ -54,6 +57,20 @@ export const DashboardBanner: React.FC<DashboardBannerProps> = ({
           {pendingApprovalCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-purple-950 text-[10px] font-extrabold">
               {pendingApprovalCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate("announcements")}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-950/80 hover:bg-purple-900 border border-purple-500/60 text-purple-100 hover:text-white text-xs font-bold transition-all cursor-pointer"
+        >
+          <Megaphone className="w-4 h-4" />
+          <span>{currentLang === "ar" ? "التعميمات" : "Company Hub"}</span>
+          {pendingAnnouncementCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-rose-400 text-purple-950 text-[10px] font-extrabold">
+              {pendingAnnouncementCount}
             </span>
           )}
         </button>

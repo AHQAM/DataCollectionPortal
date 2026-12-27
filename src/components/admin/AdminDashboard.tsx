@@ -22,6 +22,8 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
     branches,
     roles,
     workflowInstances,
+    announcements,
+    announcementAcks,
     auditLogs,
   } = useDataStore();
   const { currentUser } = useApp();
@@ -33,6 +35,18 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
         (inst) =>
           inst.status === "PendingApproval" &&
           inst.currentApproverIds.includes(currentUser.userId),
+      ).length
+    : 0;
+  const pendingAnnouncementCount = currentUser
+    ? (announcements || []).filter(
+        (ann) =>
+          ann.status === "Published" &&
+          ann.requireAcknowledgement &&
+          !(announcementAcks || []).some(
+            (a) =>
+              a.announcementId === ann.announcementId &&
+              a.userId === currentUser.userId,
+          ),
       ).length
     : 0;
 
@@ -87,6 +101,7 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
         onNavigate={onNavigate}
         role={currentUser?.role}
         pendingApprovalCount={pendingApprovalCount}
+        pendingAnnouncementCount={pendingAnnouncementCount}
         canManageOrg={effectivePerms.canManageOrg}
       />
 

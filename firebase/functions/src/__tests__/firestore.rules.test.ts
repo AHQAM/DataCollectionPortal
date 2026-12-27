@@ -1189,4 +1189,267 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("announcements and announcementAcks collections", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "announcements/ANN-PUBLISHED"), {
+          announcementId: "ANN-PUBLISHED",
+          titleAr: "تعميم منشور",
+          titleEn: "Published Announcement",
+          bodyAr: "نص التعميم المنشور",
+          bodyEn: "Published announcement body",
+          category: "GENERAL",
+          priority: "IMPORTANT",
+          status: "Published",
+          isPinned: true,
+          requireAcknowledgement: true,
+          ackCount: 2,
+          createdBy: "admin-1",
+          createdAt: "2026-12-27T08:00:00.000Z",
+          publishedAt: "2026-12-27T08:05:00.000Z",
+        });
+        await setDoc(doc(firestore, "announcements/ANN-DRAFT"), {
+          announcementId: "ANN-DRAFT",
+          titleAr: "مسودة تعميم",
+          titleEn: "Draft Announcement",
+          bodyAr: "نص مسودة",
+          bodyEn: "Draft body",
+          category: "HR",
+          priority: "INFO",
+          status: "Draft",
+          isPinned: false,
+          requireAcknowledgement: false,
+          ackCount: 0,
+          createdBy: "admin-1",
+          createdAt: "2026-12-27T08:00:00.000Z",
+          publishedAt: null,
+        });
+        await setDoc(doc(firestore, "announcements/ANN-ARCHIVED"), {
+          announcementId: "ANN-ARCHIVED",
+          titleAr: "تعميم مؤرشف",
+          titleEn: "Archived Announcement",
+          bodyAr: "نص مؤرشف",
+          bodyEn: "Archived body",
+          category: "OPERATIONS",
+          priority: "INFO",
+          status: "Archived",
+          isPinned: false,
+          requireAcknowledgement: false,
+          ackCount: 1,
+          createdBy: "admin-1",
+          createdAt: "2026-12-20T08:00:00.000Z",
+          publishedAt: "2026-12-20T08:05:00.000Z",
+        });
+
+        await setDoc(doc(firestore, "announcementAcks/ANN-PUBLISHED_rep-1"), {
+          ackId: "ANN-PUBLISHED_rep-1",
+          announcementId: "ANN-PUBLISHED",
+          userId: "rep-1",
+          userNameAr: "مندوب 1",
+          userNameEn: "Rep 1",
+          departmentId: "SALES",
+          branchId: "branch-1",
+          acknowledgedAt: "2026-12-27T09:00:00.000Z",
+        });
+        await setDoc(doc(firestore, "announcementAcks/ANN-PUBLISHED_rep-2"), {
+          ackId: "ANN-PUBLISHED_rep-2",
+          announcementId: "ANN-PUBLISHED",
+          userId: "rep-2",
+          userNameAr: "مندوب 2",
+          userNameEn: "Rep 2",
+          departmentId: "HR",
+          branchId: "branch-2",
+          acknowledgedAt: "2026-12-27T09:10:00.000Z",
+        });
+      });
+    });
+
+    it("allows regular users to read Published announcements and denies Draft/Archived or unauthenticated reads", async () => {
+      const repDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertSucceeds(getDoc(doc(repDb, "announcements/ANN-PUBLISHED")));
+      const publishedSnap = await assertSucceeds(
+        getDocs(
+          query(
+            collection(repDb, "announcements"),
+            where("status", "==", "Published"),
+          ),
+        ),
+      );
+      expect(publishedSnap.docs.map((d) => d.id)).toEqual(["ANN-PUBLISHED"]);
+
+      await assertFails(getDoc(doc(repDb, "announcements/ANN-DRAFT")));
+      await assertFails(getDoc(doc(repDb, "announcements/ANN-ARCHIVED")));
+      await assertFails(getDocs(collection(repDb, "announcements")));
+
+      await assertFails(getDoc(doc(unauthDb, "announcements/ANN-PUBLISHED")));
+      await assertFails(
+        getDocs(
+          query(
+            collection(unauthDb, "announcements"),
+            where("status", "==", "Published"),
+          ),
+        ),
+      );
+    });
+
+    it("allows ADMIN and users with canManageProcedures to read Draft, Published, and Archived announcements", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const procManagerDb = testEnv
+        .authenticatedContext("pm-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+          canManageProcedures: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, procManagerDb]) {
+        await assertSucceeds(getDoc(doc(db, "announcements/ANN-DRAFT")));
+        await assertSucceeds(getDoc(doc(db, "announcements/ANN-PUBLISHED")));
+        await assertSucceeds(getDoc(doc(db, "announcements/ANN-ARCHIVED")));
+        const allSnap = await assertSucceeds(
+          getDocs(collection(db, "announcements")),
+        );
+        expect(allSnap.docs.map((d) => d.id).sort()).toEqual([
+          "ANN-ARCHIVED",
+          "ANN-DRAFT",
+          "ANN-PUBLISHED",
+        ]);
+      }
+    });
+
+    it("allows regular users to read and query only their own announcementAcks and denies reading others", async () => {
+      const repDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertSucceeds(
+        getDoc(doc(repDb, "announcementAcks/ANN-PUBLISHED_rep-1")),
+      );
+      const ownAcksSnap = await assertSucceeds(
+        getDocs(
+          query(
+            collection(repDb, "announcementAcks"),
+            where("userId", "==", "rep-1"),
+          ),
+        ),
+      );
+      expect(ownAcksSnap.docs.map((d) => d.id)).toEqual([
+        "ANN-PUBLISHED_rep-1",
+      ]);
+
+      await assertFails(
+        getDoc(doc(repDb, "announcementAcks/ANN-PUBLISHED_rep-2")),
+      );
+      await assertFails(getDocs(collection(repDb, "announcementAcks")));
+      await assertFails(
+        getDocs(
+          query(
+            collection(repDb, "announcementAcks"),
+            where("userId", "==", "rep-2"),
+          ),
+        ),
+      );
+      await assertFails(
+        getDoc(doc(unauthDb, "announcementAcks/ANN-PUBLISHED_rep-1")),
+      );
+    });
+
+    it("allows ADMIN, canViewAllDepartments, and canManageProcedures users to read all announcementAcks", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const allDeptsDb = testEnv
+        .authenticatedContext("exec-1", {
+          role: "REP",
+          canViewAllDepartments: true,
+        })
+        .firestore();
+      const procManagerDb = testEnv
+        .authenticatedContext("pm-1", {
+          role: "SUPERVISOR",
+          canManageProcedures: true,
+        })
+        .firestore();
+
+      for (const db of [adminDb, allDeptsDb, procManagerDb]) {
+        await assertSucceeds(
+          getDoc(doc(db, "announcementAcks/ANN-PUBLISHED_rep-1")),
+        );
+        await assertSucceeds(
+          getDoc(doc(db, "announcementAcks/ANN-PUBLISHED_rep-2")),
+        );
+        const allSnap = await assertSucceeds(
+          getDocs(collection(db, "announcementAcks")),
+        );
+        expect(allSnap.docs.map((d) => d.id).sort()).toEqual([
+          "ANN-PUBLISHED_rep-1",
+          "ANN-PUBLISHED_rep-2",
+        ]);
+      }
+    });
+
+    it("denies direct client writes (create, update, delete) to announcements and announcementAcks for everyone", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const procManagerDb = testEnv
+        .authenticatedContext("pm-1", {
+          role: "SUPERVISOR",
+          canManageProcedures: true,
+        })
+        .firestore();
+      const repDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP" })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [adminDb, procManagerDb, repDb, unauthDb]) {
+        await assertFails(
+          setDoc(doc(db, "announcements/ANN-FORGED"), {
+            announcementId: "ANN-FORGED",
+            titleAr: "تعميم مزور",
+            status: "Published",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "announcements/ANN-DRAFT"), {
+            status: "Published",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "announcements/ANN-DRAFT")));
+
+        await assertFails(
+          setDoc(doc(db, "announcementAcks/ANN-PUBLISHED_forged"), {
+            ackId: "ANN-PUBLISHED_forged",
+            announcementId: "ANN-PUBLISHED",
+            userId: "rep-1",
+            acknowledgedAt: "2026-12-27T10:00:00.000Z",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "announcementAcks/ANN-PUBLISHED_rep-1"), {
+            acknowledgedAt: "2099-01-01T00:00:00.000Z",
+          }),
+        );
+        await assertFails(
+          deleteDoc(doc(db, "announcementAcks/ANN-PUBLISHED_rep-1")),
+        );
+      }
+    });
+  });
 });

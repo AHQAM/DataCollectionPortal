@@ -12,6 +12,8 @@ import {
   ProcedureDefinition,
   WorkflowInstance,
   ApprovalDelegation,
+  CompanyAnnouncement,
+  AnnouncementAcknowledgement,
   SavedBiReport,
   AnalyticsSnapshot,
   RequestItem,
@@ -45,6 +47,10 @@ export const useFirestoreSync = () => {
   );
   const setApprovalDelegations = useDataStore(
     (state) => state.setApprovalDelegations,
+  );
+  const setAnnouncements = useDataStore((state) => state.setAnnouncements);
+  const setAnnouncementAcks = useDataStore(
+    (state) => state.setAnnouncementAcks,
   );
   const setSavedReports = useDataStore((state) => state.setSavedReports);
   const setAnalyticsSnapshot = useDataStore(
@@ -538,11 +544,60 @@ export const useFirestoreSync = () => {
       ),
     );
 
+    const announcementsQuery = canManageProcedures
+      ? collection(db, "announcements")
+      : query(
+          collection(db, "announcements"),
+          where("status", "==", "Published"),
+        );
+
+    const unsubAnnouncements = onSnapshot(
+      announcementsQuery,
+      (snapshot) => {
+        const list: CompanyAnnouncement[] = [];
+        snapshot.forEach((docSnap) =>
+          list.push(docSnap.data() as CompanyAnnouncement),
+        );
+        setAnnouncements(
+          list.sort((a, b) => {
+            if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+            return (
+              Date.parse(b.publishedAt || b.createdAt || "") -
+              Date.parse(a.publishedAt || a.createdAt || "")
+            );
+          }),
+        );
+      },
+      (error) => console.error("Error listening to announcements:", error),
+    );
+
+    const acksQuery =
+      canManageProcedures || canViewAllDepartments
+        ? collection(db, "announcementAcks")
+        : query(
+            collection(db, "announcementAcks"),
+            where("userId", "==", currentUser.userId),
+          );
+
+    const unsubAnnouncementAcks = onSnapshot(
+      acksQuery,
+      (snapshot) => {
+        const list: AnnouncementAcknowledgement[] = [];
+        snapshot.forEach((docSnap) =>
+          list.push(docSnap.data() as AnnouncementAcknowledgement),
+        );
+        setAnnouncementAcks(list);
+      },
+      (error) => console.error("Error listening to announcementAcks:", error),
+    );
+
     return () => {
       unsubProcedures();
       unsubWorkflows.forEach((unsub) => unsub());
       unsubSavedReports.forEach((unsub) => unsub());
       unsubDelegations.forEach((unsub) => unsub());
+      unsubAnnouncements();
+      unsubAnnouncementAcks();
       unsubSnapshot();
     };
   }, [
@@ -554,6 +609,8 @@ export const useFirestoreSync = () => {
     setProcedures,
     setWorkflowInstances,
     setApprovalDelegations,
+    setAnnouncements,
+    setAnnouncementAcks,
     setSavedReports,
     setAnalyticsSnapshot,
   ]);

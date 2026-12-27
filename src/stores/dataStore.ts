@@ -8,6 +8,8 @@ import {
   ProcedureDefinition,
   WorkflowInstance,
   ApprovalDelegation,
+  CompanyAnnouncement,
+  AnnouncementAcknowledgement,
   SavedBiReport,
   AnalyticsSnapshot,
   RequestItem,
@@ -45,6 +47,12 @@ interface DataStore {
 
   approvalDelegations: ApprovalDelegation[];
   setApprovalDelegations: (delegations: ApprovalDelegation[]) => void;
+
+  announcements: CompanyAnnouncement[];
+  setAnnouncements: (announcements: CompanyAnnouncement[]) => void;
+
+  announcementAcks: AnnouncementAcknowledgement[];
+  setAnnouncementAcks: (acks: AnnouncementAcknowledgement[]) => void;
 
   savedReports: SavedBiReport[];
   setSavedReports: (reports: SavedBiReport[]) => void;
@@ -109,6 +117,12 @@ export const useDataStore = create<DataStore>((set) => ({
 
   approvalDelegations: [],
   setApprovalDelegations: (approvalDelegations) => set({ approvalDelegations }),
+
+  announcements: [],
+  setAnnouncements: (announcements) => set({ announcements }),
+
+  announcementAcks: [],
+  setAnnouncementAcks: (announcementAcks) => set({ announcementAcks }),
 
   savedReports: [],
   setSavedReports: (savedReports) => set({ savedReports }),

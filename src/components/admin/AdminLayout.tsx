@@ -16,6 +16,7 @@ import {
   Settings,
   Building2,
   Network,
+  Megaphone,
   Menu,
   X,
   Sliders,
@@ -29,6 +30,10 @@ const AdminDashboard = lazyWithRetry(
 const AdminWorkflows = lazyWithRetry(
   () => import("./AdminWorkflows"),
   "AdminWorkflows",
+);
+const AdminAnnouncements = lazyWithRetry(
+  () => import("./AdminAnnouncements"),
+  "AdminAnnouncements",
 );
 const AdminBiHub = lazyWithRetry(() => import("./AdminBiHub"), "AdminBiHub");
 const AdminRequests = lazyWithRetry(
@@ -86,7 +91,14 @@ import { resolveEffectivePermissions } from "../../utils/orgPermissions";
 
 export const AdminLayout: React.FC = () => {
   const { t } = useTranslation();
-  const { lang, currentUser, roles, workflowInstances } = useApp();
+  const {
+    lang,
+    currentUser,
+    roles,
+    workflowInstances,
+    announcements,
+    announcementAcks,
+  } = useApp();
   const effectivePerms = resolveEffectivePermissions(currentUser, roles);
   const pendingApprovalCount = currentUser
     ? workflowInstances.filter(
@@ -94,6 +106,19 @@ export const AdminLayout: React.FC = () => {
           inst.status === "PendingApproval" &&
           inst.currentApproverIds.includes(currentUser.userId),
       ).length
+    : 0;
+  const pendingAnnouncementCount = currentUser
+    ? (announcements || []).filter((ann) => {
+        if (ann.status !== "Published" || !ann.requireAcknowledgement) {
+          return false;
+        }
+        const acked = (announcementAcks || []).some(
+          (a) =>
+            a.announcementId === ann.announcementId &&
+            a.userId === currentUser.userId,
+        );
+        return !acked;
+      }).length
     : 0;
 
   const [currentModule, setCurrentModule] = useState<string>(() =>
@@ -119,6 +144,12 @@ export const AdminLayout: React.FC = () => {
       id: "workflows",
       label: t("nav.workflows", { lng: lang }),
       icon: ClipboardCheck,
+      allowedRoles: ["ADMIN", "SUPERVISOR", "REP"],
+    },
+    {
+      id: "announcements",
+      label: lang === "ar" ? "التعميمات والسياسات" : "Company Hub",
+      icon: Megaphone,
       allowedRoles: ["ADMIN", "SUPERVISOR", "REP"],
     },
     {
@@ -240,6 +271,8 @@ export const AdminLayout: React.FC = () => {
         return <AdminDashboard onNavigate={(mod) => setCurrentModule(mod)} />;
       case "workflows":
         return <AdminWorkflows />;
+      case "announcements":
+        return <AdminAnnouncements />;
       case "bi_hub":
         return <AdminBiHub />;
       case "requests":
@@ -358,6 +391,18 @@ export const AdminLayout: React.FC = () => {
                               {pendingApprovalCount}
                             </span>
                           )}
+                        {item.id === "announcements" &&
+                          pendingAnnouncementCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                isActive
+                                  ? "bg-white text-purple-900"
+                                  : "bg-rose-500 text-white"
+                              }`}
+                            >
+                              {pendingAnnouncementCount}
+                            </span>
+                          )}
                       </button>
                     );
                   })}
@@ -442,6 +487,18 @@ export const AdminLayout: React.FC = () => {
                       {pendingApprovalCount}
                     </span>
                   )}
+                  {item.id === "announcements" &&
+                    pendingAnnouncementCount > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          isActive
+                            ? "bg-white text-purple-900"
+                            : "bg-rose-500 text-white"
+                        }`}
+                      >
+                        {pendingAnnouncementCount}
+                      </span>
+                    )}
                 </button>
               );
             })}

@@ -164,6 +164,47 @@ export interface ApprovalDelegation {
   updatedAt?: string;
 }
 
+export type AnnouncementCategory =
+  "HR" | "SALES" | "MERCHANDISING" | "IT" | "OPERATIONS" | "GENERAL";
+
+export type AnnouncementPriority = "INFO" | "IMPORTANT" | "URGENT";
+export type AnnouncementStatus = "Draft" | "Published" | "Archived";
+
+export interface CompanyAnnouncement {
+  announcementId: string;
+  titleAr: string;
+  titleEn: string;
+  bodyAr: string;
+  bodyEn: string;
+  category: AnnouncementCategory;
+  priority: AnnouncementPriority;
+  status: AnnouncementStatus;
+  isPinned: boolean;
+  requireAcknowledgement: boolean;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  visibility?: ProcedureVisibility;
+  expiresAt?: string | null;
+  ackCount: number;
+  createdBy: string;
+  createdByNameAr?: string;
+  createdByNameEn?: string;
+  createdAt: string;
+  publishedAt?: string | null;
+  updatedAt?: string;
+}
+
+export interface AnnouncementAcknowledgement {
+  ackId: string;
+  announcementId: string;
+  userId: string;
+  userNameAr?: string;
+  userNameEn?: string;
+  departmentId?: string | null;
+  branchId?: string | null;
+  acknowledgedAt: string;
+}
+
 export interface WorkflowAttachment {
   id: string;
   name: string;
