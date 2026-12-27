@@ -198,6 +198,12 @@ describe("Phase 1C BI Engine & AdminBiHub", () => {
         content: "",
         bigQuerySchema: [],
       }),
+      sendExecutiveBiDigestNow: vi.fn().mockResolvedValue({
+        success: true,
+        recipientCount: 2,
+        fieldCompletionPercent: 100,
+        slaCompliancePercent: 100,
+      }),
     } as unknown as ReturnType<typeof AppContext.useApp>);
   });
 

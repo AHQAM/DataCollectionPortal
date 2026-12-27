@@ -56,6 +56,7 @@ export const AdminBiHub: React.FC = () => {
     deleteBiReport,
     rebuildAnalyticsSnapshot,
     exportBiDataset,
+    sendExecutiveBiDigestNow,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -628,6 +629,8 @@ export const AdminBiHub: React.FC = () => {
           dateRangeDays={filters.dateRangeDays}
           departmentId={filters.departmentId}
           branchId={filters.branchId}
+          canSendDigest={canRebuildSnapshot}
+          onSendDigest={sendExecutiveBiDigestNow}
           onExportDataset={exportBiDataset}
         />
       )}

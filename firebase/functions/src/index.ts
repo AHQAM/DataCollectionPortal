@@ -117,3 +117,4 @@ export {
   rebuildAnalyticsSnapshot,
 } from "./biManagement";
 export { exportBiDataset } from "./biConnector";
+export { sendExecutiveBiDigestNow } from "./biDigestEngine";

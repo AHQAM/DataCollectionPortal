@@ -1,5 +1,12 @@
 import React, { useState } from "react";
-import { Database, Download, Copy, CheckCircle2, Clock } from "lucide-react";
+import {
+  Database,
+  Download,
+  Copy,
+  CheckCircle2,
+  Clock,
+  Send,
+} from "lucide-react";
 
 type DatasetKey =
   "FIELD_RECORDS" | "WORKFLOW_INSTANCES" | "ANALYTICS_SNAPSHOTS";
@@ -10,6 +17,14 @@ interface BiConnectorTabProps {
   dateRangeDays: number;
   departmentId: string;
   branchId: string;
+  canSendDigest?: boolean;
+  onSendDigest?: () => Promise<{
+    success: boolean;
+    recipientCount?: number;
+    fieldCompletionPercent?: number;
+    slaCompliancePercent?: number;
+    message?: string;
+  }>;
   onExportDataset: (payload: {
     dataset: DatasetKey;
     format: ExportFormat;
@@ -32,12 +47,16 @@ export const BiConnectorTab: React.FC<BiConnectorTabProps> = ({
   dateRangeDays,
   departmentId,
   branchId,
+  canSendDigest = false,
+  onSendDigest,
   onExportDataset,
 }) => {
   const isAr = lang === "ar";
   const [dataset, setDataset] = useState<DatasetKey>("WORKFLOW_INSTANCES");
   const [format, setFormat] = useState<ExportFormat>("NDJSON");
   const [exporting, setExporting] = useState(false);
+  const [sendingDigest, setSendingDigest] = useState(false);
+  const [digestBanner, setDigestBanner] = useState<string | null>(null);
   const [lastSchema, setLastSchema] = useState<string | null>(null);
   const [lastSummary, setLastSummary] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -83,6 +102,26 @@ export const BiConnectorTab: React.FC<BiConnectorTabProps> = ({
     await navigator.clipboard?.writeText(lastSchema);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleSendDigest = async () => {
+    if (!onSendDigest) return;
+    setSendingDigest(true);
+    setDigestBanner(null);
+    try {
+      const res = await onSendDigest();
+      if (res.success) {
+        setDigestBanner(
+          isAr
+            ? `تم إرسال الملخص التنفيذي إلى ${res.recipientCount ?? 0} مسؤول (الإنجاز: ${res.fieldCompletionPercent ?? 0}% • SLA: ${res.slaCompliancePercent ?? 100}%).`
+            : `Executive digest sent to ${res.recipientCount ?? 0} leaders (Field: ${res.fieldCompletionPercent ?? 0}% • SLA: ${res.slaCompliancePercent ?? 100}%).`,
+        );
+      } else {
+        setDigestBanner(res.message || "Failed to send digest.");
+      }
+    } finally {
+      setSendingDigest(false);
+    }
   };
 
   return (
@@ -230,6 +269,49 @@ export const BiConnectorTab: React.FC<BiConnectorTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* Weekly Executive KPI Digest Card */}
+      {canSendDigest && onSendDigest && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+              <Send className="w-4 h-4 text-purple-700" />
+              <span>
+                {isAr
+                  ? "الملخص التنفيذي الأسبوعي للقيادة (KPI Digest)"
+                  : "Weekly Executive BI Digest"}
+              </span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              {isAr
+                ? "مجدول تلقائياً كل أحد 08:00 ص (Asia/Riyadh) لجميع المديرين والمشرفين ومحللي ذكاء الأعمال — ويمكن إرساله الآن يدوياً."
+                : "Scheduled automatically every Sunday at 08:00 (Asia/Riyadh) for all Admins, Supervisors, and BI viewers — or dispatch immediately."}
+            </p>
+            {digestBanner && (
+              <div className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 mt-2">
+                {digestBanner}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={sendingDigest}
+            onClick={handleSendDigest}
+            className="shrink-0 h-10 px-4 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <Send className="w-4 h-4" />
+            <span>
+              {sendingDigest
+                ? isAr
+                  ? "جاري الإرسال..."
+                  : "Sending..."
+                : isAr
+                  ? "إرسال الملخص التنفيذي الآن"
+                  : "Send Executive Digest Now"}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -102,5 +102,31 @@ export const useBiOps = () => {
         };
       }
     },
+
+    sendExecutiveBiDigestNow: async (): Promise<{
+      success: boolean;
+      recipientCount?: number;
+      fieldCompletionPercent?: number;
+      slaCompliancePercent?: number;
+      message?: string;
+    }> => {
+      try {
+        const res = await biApi.sendExecutiveBiDigestNow();
+        logAudit("EXECUTIVE_BI_DIGEST_SENT", "BI_DIGEST", res.sentAt, {
+          recipientCount: res.recipientCount,
+        });
+        return {
+          success: true,
+          recipientCount: res.recipientCount,
+          fieldCompletionPercent: res.fieldCompletionPercent,
+          slaCompliancePercent: res.slaCompliancePercent,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to send Executive BI Digest."),
+        };
+      }
+    },
   };
 };

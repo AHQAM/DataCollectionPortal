@@ -6,10 +6,12 @@ on:
     - cron: "0 * * * *"
     # Nightly 02:00 Asia/Riyadh (23:00 UTC) consolidated BI analytics snapshot
     - cron: "0 23 * * *"
+    # Weekly Sunday 08:00 Asia/Riyadh (05:00 UTC) Executive BI KPI Digest
+    - cron: "0 5 * * 0"
   workflow_dispatch:
     inputs:
       job:
-        description: "Job to execute (sla, bi-snapshot, or both)"
+        description: "Job to execute (sla, bi-snapshot, bi-digest, or both)"
         required: true
         default: "both"
         type: choice
@@ -17,6 +19,7 @@ on:
           - both
           - sla
           - bi-snapshot
+          - bi-digest
 
 concurrency:
   group: scheduled-portal-jobs
@@ -58,3 +61,9 @@ jobs:
         env:
           GCLOUD_PROJECT: landsurvey-ebb3b
         run: cd firebase/functions && node scripts/run-scheduled-job.js bi-snapshot
+
+      - name: Send Weekly Executive BI Digest
+        if: (github.event_name == 'schedule' && github.event.schedule == '0 5 * * 0') || inputs.job == 'bi-digest'
+        env:
+          GCLOUD_PROJECT: landsurvey-ebb3b
+        run: cd firebase/functions && node scripts/run-scheduled-job.js bi-digest

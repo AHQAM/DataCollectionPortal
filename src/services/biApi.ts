@@ -102,4 +102,27 @@ export const biApi = {
     const res = await fn(payload);
     return res.data;
   },
+
+  sendExecutiveBiDigestNow: async (): Promise<{
+    success: boolean;
+    sentAt: string;
+    recipientCount: number;
+    fieldCompletionPercent: number;
+    slaCompliancePercent: number;
+    avgTurnaroundHours: number;
+  }> => {
+    const fn = httpsCallable<
+      Record<string, never>,
+      {
+        success: boolean;
+        sentAt: string;
+        recipientCount: number;
+        fieldCompletionPercent: number;
+        slaCompliancePercent: number;
+        avgTurnaroundHours: number;
+      }
+    >(functions, "sendExecutiveBiDigestNow");
+    const res = await fn({});
+    return res.data;
+  },
 };

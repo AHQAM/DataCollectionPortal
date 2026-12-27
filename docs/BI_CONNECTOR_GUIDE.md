@@ -26,6 +26,18 @@ From **BI & Analytics Hub → BI Connector**, authorized users (`ADMIN`, `canVie
 
 To stream every Firestore change into BigQuery in near real time:
 
-1. Install the official Firebase Extension `firebase/firestore-bigquery-export` for the `records`, `responses`, `workflowInstances`, and `analyticsSnapshots` collections pointing to Firestore database `datacollectionportal`.
-2. Connect Looker Studio or Power BI directly to the BigQuery dataset views (`*_raw_latest`).
-3. Because all Phase 1A/1B/1C schemas use flat top-level dimension columns (`departmentId`, `branchId`, `procedureCode`, `status`, `submittedAt`, `completedAt`), no schema migration is required.
+1. Review the starter parameters in [bigquery-streaming.env.example](../firebase/extensions/bigquery-streaming.env.example) and install `firebase/firestore-bigquery-export` for `records`, `responses`, `workflowInstances`, and `analyticsSnapshots` targeting database `datacollectionportal`.
+2. Create ready-made Looker Studio / Power BI SQL views:
+   ```sql
+   CREATE OR REPLACE VIEW `landsurvey-ebb3b.portal_bi.v_portal_workflow_sla` AS
+   SELECT
+     JSON_VALUE(data, '$.referenceNo') AS reference_no,
+     JSON_VALUE(data, '$.procedureCode') AS procedure_code,
+     JSON_VALUE(data, '$.departmentId') AS department_id,
+     JSON_VALUE(data, '$.status') AS status,
+     CAST(JSON_VALUE(data, '$.escalationCount') AS INT64) AS escalation_count,
+     TIMESTAMP(JSON_VALUE(data, '$.submittedAt')) AS submitted_at,
+     TIMESTAMP(JSON_VALUE(data, '$.completedAt')) AS completed_at
+   FROM `landsurvey-ebb3b.portal_bi.workflow_instances_raw_latest`;
+   ```
+3. **Weekly Executive KPI Digest:** Every Sunday at **08:00 (`Asia/Riyadh`)**, `.github/workflows/scheduled-portal-jobs.yml` dispatches a bilingual KPI digest notification to all Admins, Supervisors, and `canViewBi` role holders (also triggerable on demand from **BI Hub → BI Connector**).
