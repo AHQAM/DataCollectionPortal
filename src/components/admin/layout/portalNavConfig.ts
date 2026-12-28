@@ -14,6 +14,7 @@ import {
   Building2,
   Network,
   Megaphone,
+  Store,
   LucideIcon,
 } from "lucide-react";
 
@@ -78,6 +79,15 @@ export const PORTAL_NAV_ITEMS: PortalNavItem[] = [
   },
 
   // BI & Field Operations
+  {
+    id: "merchandising",
+    section: "operations",
+    fallbackAr: "إدارة الميرشندايزنج",
+    fallbackEn: "Merchandising Hub",
+    icon: Store,
+    allowedRoles: ["ADMIN", "SUPERVISOR"],
+    allowCustomPermissionKey: "canViewBi",
+  },
   {
     id: "bi_hub",
     section: "operations",

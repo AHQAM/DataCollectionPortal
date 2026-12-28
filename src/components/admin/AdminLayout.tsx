@@ -34,6 +34,10 @@ const AdminAnnouncements = lazyWithRetry(
   () => import("./AdminAnnouncements"),
   "AdminAnnouncements",
 );
+const AdminMerchandising = lazyWithRetry(
+  () => import("./AdminMerchandising"),
+  "AdminMerchandising",
+);
 const AdminBiHub = lazyWithRetry(() => import("./AdminBiHub"), "AdminBiHub");
 const AdminRequests = lazyWithRetry(
   () => import("./AdminRequests"),
@@ -254,6 +258,10 @@ export const AdminLayout: React.FC = () => {
         return <AdminWorkflows />;
       case "announcements":
         return <AdminAnnouncements />;
+      case "merchandising":
+        return (
+          <AdminMerchandising onNavigate={(mod) => setCurrentModule(mod)} />
+        );
       case "bi_hub":
         return <AdminBiHub />;
       case "requests":
