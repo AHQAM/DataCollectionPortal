@@ -158,5 +158,54 @@ export const useIntegrationOps = () => {
         };
       }
     },
+
+    deployDepartmentStarterPack: async (payload: {
+      packIds: Array<
+        "HR_PACK" | "MERCHANDISING_PACK" | "SALES_PACK" | "IT_ADMIN_PACK"
+      >;
+      publishProcedures?: boolean;
+      includeAnnouncements?: boolean;
+      includeBiAlerts?: boolean;
+    }): Promise<{
+      success: boolean;
+      created?: {
+        departments: number;
+        roles: number;
+        procedures: number;
+        biAlerts: number;
+        announcements: number;
+      };
+      skipped?: {
+        departments: number;
+        roles: number;
+        procedures: number;
+        biAlerts: number;
+        announcements: number;
+      };
+      message?: string;
+    }> => {
+      try {
+        const res = await integrationsApi.deployDepartmentStarterPack(payload);
+        logAudit(
+          "STARTER_PACKS_DEPLOYED",
+          "SYSTEM",
+          payload.packIds.join(","),
+          {
+            created: res.created,
+            skipped: res.skipped,
+          },
+        );
+        return {
+          success: true,
+          created: res.created,
+          skipped: res.skipped,
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: extractError(err, "Failed to deploy starter packs."),
+        };
+      }
+    },
   };
 };

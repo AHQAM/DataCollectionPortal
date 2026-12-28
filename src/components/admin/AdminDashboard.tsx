@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { Rocket } from "lucide-react";
 import { useUIStore } from "../../stores/uiStore";
 import { useDataStore } from "../../stores/dataStore";
 import { useApp } from "../../context/AppContext";
@@ -9,6 +10,7 @@ import { BranchProgress } from "./dashboard/BranchProgress";
 import { CurrentCampaignsList } from "./dashboard/CurrentCampaignsList";
 import { RecentAuditActivity } from "./dashboard/RecentAuditActivity";
 import { resolveEffectivePermissions } from "../../utils/orgPermissions";
+import { StarterPacksWizardModal } from "./org/StarterPacksWizardModal";
 
 interface Props {
   onNavigate: (module: string) => void;
@@ -21,6 +23,7 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
     records,
     users,
     branches,
+    departments,
     roles,
     procedures,
     workflowInstances,
@@ -29,7 +32,8 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
     biAlertRules,
     auditLogs,
   } = useDataStore();
-  const { currentUser } = useApp();
+  const { currentUser, deployDepartmentStarterPack } = useApp();
+  const [showStarterPacks, setShowStarterPacks] = useState(false);
   const isAdmin = currentUser ? currentUser.role === "ADMIN" : true;
   const isSupervisor = currentUser?.role === "SUPERVISOR";
   const effectivePerms = resolveEffectivePermissions(currentUser, roles);
@@ -119,6 +123,37 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
         canManageOrg={effectivePerms.canManageOrg}
       />
 
+      {isAdmin &&
+        ((departments || []).length === 0 ||
+          publishedProceduresCount === 0) && (
+          <div className="bg-gradient-to-r from-indigo-50 via-white to-purple-50 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <Rocket className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  {lang === "ar"
+                    ? "جهّز بوابة شركتك خلال ثوانٍ — حزم الأقسام الجاهزة"
+                    : "Launch Your Company Portal in Seconds — 1-Click Starter Packs"}
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {lang === "ar"
+                    ? "فعّل حزم الميرشندايزنج والموارد البشرية والمبيعات وتقنية المعلومات بنماذجها ومسارات اعتمادها وتنبيهات BI بضغطة واحدة."
+                    : "Provision Merchandising, HR, Sales & IT departments, bilingual forms, conditional approvals, and BI alerts in one click."}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowStarterPacks(true)}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+            >
+              {lang === "ar" ? "فتح معالج التجهيز السريع" : "Open Quick Setup"}
+            </button>
+          </div>
+        )}
+
       <PortalActionCenter
         lang={lang}
         pendingApprovals={pendingApprovalsList}
@@ -167,6 +202,14 @@ export const AdminDashboard: React.FC<Props> = ({ onNavigate }) => {
           auditLogs={auditLogs}
         />
       )}
+
+      <StarterPacksWizardModal
+        isOpen={showStarterPacks}
+        onClose={() => setShowStarterPacks(false)}
+        lang={lang === "en" ? "en" : "ar"}
+        existingDepartmentCodes={(departments || []).map((d) => d.code)}
+        onDeployPacks={deployDepartmentStarterPack}
+      />
     </div>
   );
 };

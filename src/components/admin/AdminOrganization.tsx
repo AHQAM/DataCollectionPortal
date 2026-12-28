@@ -7,6 +7,7 @@ import {
   Search,
   CheckCircle2,
   Users,
+  Rocket,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import {
@@ -22,6 +23,7 @@ import { OrgHierarchyTab } from "./org/OrgHierarchyTab";
 import { DepartmentModal } from "./org/DepartmentModal";
 import { RoleModal } from "./org/RoleModal";
 import { EmployeeOrgModal } from "./org/EmployeeOrgModal";
+import { StarterPacksWizardModal } from "./org/StarterPacksWizardModal";
 
 type OrgTab = "departments" | "roles" | "hierarchy";
 
@@ -38,6 +40,7 @@ export const AdminOrganization: React.FC = () => {
     updateRole,
     deleteRole,
     updateUserOrgAssignment,
+    deployDepartmentStarterPack,
   } = useApp();
 
   const currentLang: "ar" | "en" = lang === "en" ? "en" : "ar";
@@ -58,6 +61,7 @@ export const AdminOrganization: React.FC = () => {
   const [editingRole, setEditingRole] = useState<CustomRole | null>(null);
 
   const [editingEmployee, setEditingEmployee] = useState<User | null>(null);
+  const [showStarterPacks, setShowStarterPacks] = useState(false);
 
   const notify = (message: string) => {
     setToast(message);
@@ -263,7 +267,15 @@ export const AdminOrganization: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShowStarterPacks(true)}
+            className="px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Rocket className="w-4 h-4 text-indigo-600" />
+            <span>{isAr ? "حزم التجهيز السريع" : "1-Click Starter Packs"}</span>
+          </button>
           {activeTab === "departments" && (
             <button
               type="button"
@@ -504,6 +516,14 @@ export const AdminOrganization: React.FC = () => {
         roles={roles}
         users={users}
         onSave={handleSaveEmployeeOrg}
+      />
+
+      <StarterPacksWizardModal
+        isOpen={showStarterPacks}
+        onClose={() => setShowStarterPacks(false)}
+        lang={currentLang}
+        existingDepartmentCodes={departments.map((d) => d.code)}
+        onDeployPacks={deployDepartmentStarterPack}
       />
     </div>
   );

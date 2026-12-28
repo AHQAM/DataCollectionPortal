@@ -72,6 +72,31 @@ class AdminPortalScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => context.push('/merchandising'),
+                icon: const Icon(Icons.storefront_outlined),
+                label: const Text('Merchandising Hub / إدارة الميرشندايزنج'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.indigo,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () => context.push('/ai-copilot'),
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Smart AI Copilot / المساعد الذكي'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => context.push('/announcements'),
                 icon: const Icon(Icons.campaign_outlined),

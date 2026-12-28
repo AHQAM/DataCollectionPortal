@@ -37,6 +37,16 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
         title: Text(l10n.myRequests),
         actions: [
           IconButton(
+            icon: const Icon(Icons.auto_awesome),
+            tooltip: isArabic ? 'المساعد الذكي' : 'Ask AI Copilot',
+            onPressed: () => context.push('/ai-copilot'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.storefront_outlined),
+            tooltip: isArabic ? 'إدارة الميرشندايزنج' : 'Merchandising Hub',
+            onPressed: () => context.push('/merchandising'),
+          ),
+          IconButton(
             icon: const Icon(Icons.fact_check_outlined),
             tooltip: isArabic
                 ? 'الإجراءات والاعتمادات'

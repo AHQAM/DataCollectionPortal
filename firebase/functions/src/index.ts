@@ -147,3 +147,4 @@ export {
 export { createApiKey, revokeApiKey } from "./apiKeyManagement";
 export { portalApi } from "./portalApiGateway";
 export { askPortalAssistant } from "./portalAiAssistant";
+export { deployDepartmentStarterPack } from "./starterPacksEngine";

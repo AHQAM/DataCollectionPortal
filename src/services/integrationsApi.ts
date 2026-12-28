@@ -76,4 +76,34 @@ export const integrationsApi = {
     const res = await fn(payload);
     return res.data as AiAssistantResponse;
   },
+
+  deployDepartmentStarterPack: async (payload: {
+    packIds: Array<
+      "HR_PACK" | "MERCHANDISING_PACK" | "SALES_PACK" | "IT_ADMIN_PACK"
+    >;
+    publishProcedures?: boolean;
+    includeAnnouncements?: boolean;
+    includeBiAlerts?: boolean;
+  }) => {
+    const fn = httpsCallable(functions, "deployDepartmentStarterPack");
+    const res = await fn(payload);
+    return res.data as {
+      success: boolean;
+      deployedPacks: string[];
+      created: {
+        departments: number;
+        roles: number;
+        procedures: number;
+        biAlerts: number;
+        announcements: number;
+      };
+      skipped: {
+        departments: number;
+        roles: number;
+        procedures: number;
+        biAlerts: number;
+        announcements: number;
+      };
+    };
+  },
 };
