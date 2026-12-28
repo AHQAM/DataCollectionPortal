@@ -24,6 +24,9 @@ import {
   NotificationItem,
   DeviceBinding,
   PasswordResetRequest,
+  WebhookSubscription,
+  WebhookDelivery,
+  ApiKeyRecord,
 } from "../types";
 import { useUIStore } from "../stores/uiStore";
 import { resolveEffectivePermissions } from "../utils/orgPermissions";
@@ -62,6 +65,13 @@ export const useFirestoreSync = () => {
   const setPasswordResetRequests = useDataStore(
     (state) => state.setPasswordResetRequests,
   );
+  const setWebhookSubscriptions = useDataStore(
+    (state) => state.setWebhookSubscriptions,
+  );
+  const setWebhookDeliveries = useDataStore(
+    (state) => state.setWebhookDeliveries,
+  );
+  const setApiKeys = useDataStore((state) => state.setApiKeys);
   const setNotifications = useUIStore((state) => state.setNotifications);
 
   useEffect(() => {
@@ -75,6 +85,9 @@ export const useFirestoreSync = () => {
       setNotifications([]);
       setDeviceBindings([]);
       setPasswordResetRequests([]);
+      setWebhookSubscriptions([]);
+      setWebhookDeliveries([]);
+      setApiKeys([]);
       setDepartments([]);
       setRoles([]);
       setProcedures([]);
@@ -607,6 +620,71 @@ export const useFirestoreSync = () => {
       (error) => console.error("Error listening to announcementAcks:", error),
     );
 
+    const isAdminUser = currentUser.role === "ADMIN";
+    const unsubWebhooks = isAdminUser
+      ? onSnapshot(
+          collection(db, "webhookSubscriptions"),
+          (snapshot) => {
+            const list: WebhookSubscription[] = [];
+            snapshot.forEach((docSnap) =>
+              list.push(docSnap.data() as WebhookSubscription),
+            );
+            setWebhookSubscriptions(
+              list.sort((a, b) =>
+                String(b.createdAt || "").localeCompare(
+                  String(a.createdAt || ""),
+                ),
+              ),
+            );
+          },
+          (error) =>
+            console.error("Error listening to webhookSubscriptions:", error),
+        )
+      : () => {};
+
+    const unsubWebhookDeliveries = isAdminUser
+      ? onSnapshot(
+          collection(db, "webhookDeliveries"),
+          (snapshot) => {
+            const list: WebhookDelivery[] = [];
+            snapshot.forEach((docSnap) =>
+              list.push(docSnap.data() as WebhookDelivery),
+            );
+            setWebhookDeliveries(
+              list
+                .sort((a, b) =>
+                  String(b.createdAt || "").localeCompare(
+                    String(a.createdAt || ""),
+                  ),
+                )
+                .slice(0, 50),
+            );
+          },
+          (error) =>
+            console.error("Error listening to webhookDeliveries:", error),
+        )
+      : () => {};
+
+    const unsubApiKeys = isAdminUser
+      ? onSnapshot(
+          collection(db, "apiKeys"),
+          (snapshot) => {
+            const list: ApiKeyRecord[] = [];
+            snapshot.forEach((docSnap) =>
+              list.push(docSnap.data() as ApiKeyRecord),
+            );
+            setApiKeys(
+              list.sort((a, b) =>
+                String(b.createdAt || "").localeCompare(
+                  String(a.createdAt || ""),
+                ),
+              ),
+            );
+          },
+          (error) => console.error("Error listening to apiKeys:", error),
+        )
+      : () => {};
+
     return () => {
       unsubProcedures();
       unsubWorkflows.forEach((unsub) => unsub());
@@ -616,6 +694,9 @@ export const useFirestoreSync = () => {
       unsubAnnouncementAcks();
       unsubSnapshot();
       unsubBiAlerts();
+      unsubWebhooks();
+      unsubWebhookDeliveries();
+      unsubApiKeys();
     };
   }, [
     currentUser,
@@ -631,5 +712,8 @@ export const useFirestoreSync = () => {
     setSavedReports,
     setBiAlertRules,
     setAnalyticsSnapshot,
+    setWebhookSubscriptions,
+    setWebhookDeliveries,
+    setApiKeys,
   ]);
 };

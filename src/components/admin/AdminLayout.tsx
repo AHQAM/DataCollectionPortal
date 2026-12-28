@@ -16,6 +16,7 @@ import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { UserProfileModal } from "../common/UserProfileModal";
 import { resolveEffectivePermissions } from "../../utils/orgPermissions";
 import { CommandPalette } from "./CommandPalette";
+import { PortalAiDrawer } from "./PortalAiDrawer";
 import {
   PORTAL_NAV_ITEMS,
   PORTAL_NAV_SECTIONS,
@@ -88,6 +89,10 @@ const AdminSettings = lazyWithRetry(
   () => import("./AdminSettings"),
   "AdminSettings",
 );
+const AdminIntegrations = lazyWithRetry(
+  () => import("./AdminIntegrations"),
+  "AdminIntegrations",
+);
 
 export const AdminLayout: React.FC = () => {
   const { t } = useTranslation();
@@ -100,6 +105,7 @@ export const AdminLayout: React.FC = () => {
     announcements,
     announcementAcks,
     savedReports,
+    askPortalAssistant,
   } = useApp();
 
   const isAr = lang === "ar";
@@ -139,6 +145,7 @@ export const AdminLayout: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -148,11 +155,14 @@ export const AdminLayout: React.FC = () => {
       }
     };
     const onOpenPalette = () => setCommandOpen(true);
+    const onOpenAi = () => setAiDrawerOpen(true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("portal:open-command-palette", onOpenPalette);
+    window.addEventListener("portal:open-ai-copilot", onOpenAi);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("portal:open-command-palette", onOpenPalette);
+      window.removeEventListener("portal:open-ai-copilot", onOpenAi);
     };
   }, []);
 
@@ -298,6 +308,8 @@ export const AdminLayout: React.FC = () => {
         return <AdminReports />;
       case "archive":
         return <AdminArchive />;
+      case "integrations":
+        return <AdminIntegrations />;
       case "audit":
         return <AdminAuditLogs />;
       case "settings":
@@ -673,6 +685,15 @@ export const AdminLayout: React.FC = () => {
         workflowInstances={workflowInstances || []}
         announcements={announcements || []}
         savedReports={savedReports || []}
+        onNavigate={(modId) => setCurrentModule(modId)}
+      />
+
+      {/* Built-in Provider-Agnostic Smart AI Copilot Drawer */}
+      <PortalAiDrawer
+        isOpen={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        lang={lang}
+        onAskAssistant={askPortalAssistant}
         onNavigate={(modId) => setCurrentModule(modId)}
       />
     </div>

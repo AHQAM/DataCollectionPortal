@@ -15,6 +15,7 @@ import {
   Network,
   Megaphone,
   Store,
+  Plug,
   LucideIcon,
 } from "lucide-react";
 
@@ -171,6 +172,14 @@ export const PORTAL_NAV_ITEMS: PortalNavItem[] = [
   },
 
   // Governance & System
+  {
+    id: "integrations",
+    section: "governance",
+    fallbackAr: "التكامل والذكاء الاصطناعي",
+    fallbackEn: "AI & Integrations",
+    icon: Plug,
+    allowedRoles: ["ADMIN"],
+  },
   {
     id: "audit",
     section: "governance",

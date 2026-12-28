@@ -16,6 +16,7 @@ import {
   CheckCheck,
   Layers,
   Search,
+  Sparkles,
 } from "lucide-react";
 
 export const TopNavbar: React.FC = () => {
@@ -93,6 +94,10 @@ export const TopNavbar: React.FC = () => {
     window.dispatchEvent(new CustomEvent("portal:open-command-palette"));
   };
 
+  const triggerAiCopilot = () => {
+    window.dispatchEvent(new CustomEvent("portal:open-ai-copilot"));
+  };
+
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md text-slate-900 border-b border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
       <div className="w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
@@ -136,6 +141,25 @@ export const TopNavbar: React.FC = () => {
 
         {/* Utility Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Built-in Smart AI Copilot Button */}
+          {currentUser && (
+            <button
+              type="button"
+              onClick={triggerAiCopilot}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-extrabold bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-xs transition-all cursor-pointer"
+              title={
+                lang === "ar"
+                  ? "افتح المساعد الذكي للعمليات"
+                  : "Open Smart Operations Copilot"
+              }
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {lang === "ar" ? "المساعد الذكي" : "Ask AI"}
+              </span>
+            </button>
+          )}
+
           {/* Language Switcher */}
           <button
             type="button"

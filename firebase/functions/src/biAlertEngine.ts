@@ -6,6 +6,7 @@ import { logAuditSafe } from "./auditLogger";
 import { sendNotificationInternal } from "./notificationService";
 import { USER_ROLES } from "./roles";
 import { sanitizeStringList } from "./config/workflowResolver";
+import { dispatchWebhookEventInternal } from "./webhookEngine";
 
 export const VALID_BI_ALERT_METRICS = [
   "SLA_COMPLIANCE_BELOW",
@@ -385,8 +386,8 @@ export async function evaluateBiAlertRulesInternal(
         if (head) recipientSet.add(head);
       }
 
-      await Promise.allSettled(
-        Array.from(recipientSet).map((uid) =>
+      await Promise.allSettled([
+        ...Array.from(recipientSet).map((uid) =>
           sendNotificationInternal(
             uid,
             `تنبيه مؤشر KPI: ${rule.nameAr}`,
@@ -400,7 +401,17 @@ export async function evaluateBiAlertRulesInternal(
             },
           ),
         ),
-      );
+        dispatchWebhookEventInternal("bi.alert_triggered", {
+          ruleId: ruleDoc.id,
+          nameAr: rule.nameAr,
+          nameEn: rule.nameEn || rule.nameAr,
+          metricType: rule.metricType,
+          currentValue: currentVal,
+          threshold: rule.threshold,
+          departmentId: rule.departmentId || null,
+          branchId: rule.branchId || null,
+        }),
+      ]);
 
       await ruleDoc.ref.update({
         lastTriggeredAt: nowIso,

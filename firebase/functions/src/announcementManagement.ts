@@ -6,6 +6,7 @@ import { logAuditSafe } from "./auditLogger";
 import { sendNotificationInternal } from "./notificationService";
 import { USER_ROLES } from "./roles";
 import { sanitizeVisibility } from "./config/workflowResolver";
+import { dispatchWebhookEventInternal } from "./webhookEngine";
 
 export const VALID_ANNOUNCEMENT_CATEGORIES = [
   "HR",
@@ -323,14 +324,25 @@ export const publishAnnouncement = onCallGen2(async (data, context) => {
     notifiedCount = targetIds.length;
   }
 
-  await logAuditSafe({
-    userId: context.auth!.uid,
-    userRole: context.auth!.token.role || "ADMIN",
-    action: "ANNOUNCEMENT_PUBLISHED",
-    entityType: "SYSTEM",
-    entityId: ref.id,
-    details: { notifiedCount },
-  });
+  await Promise.allSettled([
+    logAuditSafe({
+      userId: context.auth!.uid,
+      userRole: context.auth!.token.role || "ADMIN",
+      action: "ANNOUNCEMENT_PUBLISHED",
+      entityType: "SYSTEM",
+      entityId: ref.id,
+      details: { notifiedCount },
+    }),
+    dispatchWebhookEventInternal("announcement.published", {
+      announcementId: ref.id,
+      titleAr: ann.titleAr || "",
+      titleEn: ann.titleEn || ann.titleAr || "",
+      category: ann.category || "GENERAL",
+      priority: ann.priority || "INFO",
+      requireAcknowledgement: Boolean(ann.requireAcknowledgement),
+      notifiedCount,
+    }),
+  ]);
 
   return { success: true, notifiedCount };
 });

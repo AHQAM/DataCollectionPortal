@@ -1559,4 +1559,185 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("webhookSubscriptions, webhookDeliveries, and apiKeys collections", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+        await setDoc(doc(firestore, "webhookSubscriptions/WH-1"), {
+          webhookId: "WH-1",
+          name: "ERP Sync Webhook",
+          url: "https://erp.example.com/webhooks/dcp",
+          events: ["workflow.approved", "record.submitted"],
+          secretHash: "sha256:abcdef0123456789",
+          isActive: true,
+          createdBy: "admin-1",
+          createdAt: "2026-12-28T08:00:00.000Z",
+          updatedAt: "2026-12-28T08:00:00.000Z",
+        });
+        await setDoc(doc(firestore, "webhookDeliveries/DELIV-1"), {
+          deliveryId: "DELIV-1",
+          webhookId: "WH-1",
+          eventType: "workflow.approved",
+          status: "SUCCESS",
+          statusCode: 200,
+          attemptCount: 1,
+          createdAt: "2026-12-28T08:05:00.000Z",
+          deliveredAt: "2026-12-28T08:05:01.000Z",
+        });
+        await setDoc(doc(firestore, "apiKeys/KEY-1"), {
+          keyId: "KEY-1",
+          name: "PowerBI Integration Key",
+          keyPrefix: "dcp_live_9f2a",
+          keyHash:
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          scopes: ["bi:read", "records:read"],
+          isActive: true,
+          createdBy: "admin-1",
+          createdAt: "2026-12-28T08:10:00.000Z",
+        });
+      });
+    });
+
+    it("allows ADMIN to read and query webhookSubscriptions, webhookDeliveries, and apiKeys", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+
+      await assertSucceeds(getDoc(doc(adminDb, "webhookSubscriptions/WH-1")));
+      const webhookSnap = await assertSucceeds(
+        getDocs(collection(adminDb, "webhookSubscriptions")),
+      );
+      expect(webhookSnap.docs.map((d) => d.id)).toEqual(["WH-1"]);
+
+      await assertSucceeds(getDoc(doc(adminDb, "webhookDeliveries/DELIV-1")));
+      const deliverySnap = await assertSucceeds(
+        getDocs(
+          query(
+            collection(adminDb, "webhookDeliveries"),
+            where("webhookId", "==", "WH-1"),
+          ),
+        ),
+      );
+      expect(deliverySnap.docs.map((d) => d.id)).toEqual(["DELIV-1"]);
+
+      await assertSucceeds(getDoc(doc(adminDb, "apiKeys/KEY-1")));
+      const apiKeySnap = await assertSucceeds(
+        getDocs(collection(adminDb, "apiKeys")),
+      );
+      expect(apiKeySnap.docs.map((d) => d.id)).toEqual(["KEY-1"]);
+    });
+
+    it("denies non-admin (SUPERVISOR, REP, claimless user, unauthenticated) reads on webhookSubscriptions, webhookDeliveries, and apiKeys", async () => {
+      const supervisorDb = testEnv
+        .authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+          canManageProcedures: true,
+          canViewAllDepartments: true,
+          canViewBi: true,
+          canApprove: true,
+        })
+        .firestore();
+      const repDb = testEnv
+        .authenticatedContext("rep-1", {
+          role: "REP",
+          branchId: "branch-1",
+          allowedRegionNos: ["101"],
+        })
+        .firestore();
+      const plainAuthDb = testEnv
+        .authenticatedContext("user-no-role", {})
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [supervisorDb, repDb, plainAuthDb, unauthDb]) {
+        await assertFails(getDoc(doc(db, "webhookSubscriptions/WH-1")));
+        await assertFails(getDocs(collection(db, "webhookSubscriptions")));
+
+        await assertFails(getDoc(doc(db, "webhookDeliveries/DELIV-1")));
+        await assertFails(getDocs(collection(db, "webhookDeliveries")));
+        await assertFails(
+          getDocs(
+            query(
+              collection(db, "webhookDeliveries"),
+              where("webhookId", "==", "WH-1"),
+            ),
+          ),
+        );
+
+        await assertFails(getDoc(doc(db, "apiKeys/KEY-1")));
+        await assertFails(getDocs(collection(db, "apiKeys")));
+      }
+    });
+
+    it("denies direct client writes (create, update, delete) to webhookSubscriptions, webhookDeliveries, and apiKeys for everyone including ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const supervisorDb = testEnv
+        .authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const repDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP" })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [adminDb, supervisorDb, repDb, unauthDb]) {
+        // webhookSubscriptions: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "webhookSubscriptions/WH-FORGED"), {
+            webhookId: "WH-FORGED",
+            name: "SSRF Probe",
+            url: "http://169.254.169.254/latest/meta-data/",
+            events: ["workflow.approved"],
+            isActive: true,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "webhookSubscriptions/WH-1"), {
+            url: "http://127.0.0.1:8080/internal",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "webhookSubscriptions/WH-1")));
+
+        // webhookDeliveries: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "webhookDeliveries/DELIV-FORGED"), {
+            deliveryId: "DELIV-FORGED",
+            webhookId: "WH-1",
+            eventType: "workflow.approved",
+            status: "SUCCESS",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "webhookDeliveries/DELIV-1"), {
+            status: "FAILED",
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "webhookDeliveries/DELIV-1")));
+
+        // apiKeys: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "apiKeys/KEY-FORGED"), {
+            keyId: "KEY-FORGED",
+            name: "Forged Key",
+            keyPrefix: "dcp_live_evil",
+            keyHash: "0000",
+            scopes: ["admin:all"],
+            isActive: true,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "apiKeys/KEY-1"), {
+            isActive: false,
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "apiKeys/KEY-1")));
+      }
+    });
+  });
 });

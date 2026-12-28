@@ -8,6 +8,7 @@ import { useOrgOps } from "./useOrgOps";
 import { useWorkflowOps } from "./useWorkflowOps";
 import { useBiOps } from "./useBiOps";
 import { useAnnouncementOps } from "./useAnnouncementOps";
+import { useIntegrationOps } from "./useIntegrationOps";
 
 export { logAudit };
 
@@ -21,6 +22,7 @@ export const useAppOperations = () => {
   const workflowOps = useWorkflowOps();
   const biOps = useBiOps();
   const announcementOps = useAnnouncementOps();
+  const integrationOps = useIntegrationOps();
 
   return {
     ...userOps,
@@ -32,5 +34,6 @@ export const useAppOperations = () => {
     ...workflowOps,
     ...biOps,
     ...announcementOps,
+    ...integrationOps,
   };
 };

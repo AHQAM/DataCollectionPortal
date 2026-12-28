@@ -1,0 +1,16 @@
+{
+  "name": "company-operations-portal-mcp",
+  "version": "4.0.0",
+  "description": "Standalone zero-dependency Model Context Protocol (MCP) stdio server for the Company Operations & BI Portal.",
+  "type": "module",
+  "main": "index.mjs",
+  "bin": {
+    "portal-mcp": "./index.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node index.mjs"
+  }
+}

@@ -137,3 +137,13 @@ export {
   archiveAnnouncement,
   acknowledgeAnnouncement,
 } from "./announcementManagement";
+
+// Open Integrations Hub: Webhooks, Scoped API Keys & OpenAPI 3.1 REST Gateway
+export {
+  saveWebhookSubscription,
+  deleteWebhookSubscription,
+  testWebhookSubscription,
+} from "./webhookEngine";
+export { createApiKey, revokeApiKey } from "./apiKeyManagement";
+export { portalApi } from "./portalApiGateway";
+export { askPortalAssistant } from "./portalAiAssistant";

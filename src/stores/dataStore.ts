@@ -21,6 +21,9 @@ import {
   AuditLog,
   DeviceBinding,
   PasswordResetRequest,
+  WebhookSubscription,
+  WebhookDelivery,
+  ApiKeyRecord,
 } from "../types";
 
 interface DataStore {
@@ -90,6 +93,15 @@ interface DataStore {
 
   passwordResetRequests: PasswordResetRequest[];
   setPasswordResetRequests: (requests: PasswordResetRequest[]) => void;
+
+  webhookSubscriptions: WebhookSubscription[];
+  setWebhookSubscriptions: (webhooks: WebhookSubscription[]) => void;
+
+  webhookDeliveries: WebhookDelivery[];
+  setWebhookDeliveries: (deliveries: WebhookDelivery[]) => void;
+
+  apiKeys: ApiKeyRecord[];
+  setApiKeys: (keys: ApiKeyRecord[]) => void;
 
   // Add Item Optimistically / Helper functions (if needed)
   addAuditLogLocal: (log: AuditLog) => void;
@@ -164,6 +176,16 @@ export const useDataStore = create<DataStore>((set) => ({
   passwordResetRequests: [],
   setPasswordResetRequests: (passwordResetRequests) =>
     set({ passwordResetRequests }),
+
+  webhookSubscriptions: [],
+  setWebhookSubscriptions: (webhookSubscriptions) =>
+    set({ webhookSubscriptions }),
+
+  webhookDeliveries: [],
+  setWebhookDeliveries: (webhookDeliveries) => set({ webhookDeliveries }),
+
+  apiKeys: [],
+  setApiKeys: (apiKeys) => set({ apiKeys }),
 
   addAuditLogLocal: (log) =>
     set((state) => ({ auditLogs: [log, ...state.auditLogs] })),

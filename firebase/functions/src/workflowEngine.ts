@@ -14,6 +14,7 @@ import {
   validateFormDataAgainstFields,
 } from "./config/workflowResolver";
 import { evaluateStepCondition } from "./config/workflowConditionEngine";
+import { dispatchWebhookEventInternal } from "./webhookEngine";
 
 interface SkippedHistoryEntry {
   stepIndex: number;
@@ -336,14 +337,27 @@ export const submitWorkflowInstance = onCallGen2(async (data, context) => {
     );
   }
 
-  await logAuditSafe({
-    userId: uid,
-    userRole: context.auth.token.role || "REP",
-    action: "WORKFLOW_SUBMITTED",
-    entityType: "WORKFLOW",
-    entityId: instanceId,
-    details: { procedureId: procDoc.id, referenceNo, status },
-  });
+  await Promise.allSettled([
+    logAuditSafe({
+      userId: uid,
+      userRole: context.auth.token.role || "REP",
+      action: "WORKFLOW_SUBMITTED",
+      entityType: "WORKFLOW",
+      entityId: instanceId,
+      details: { procedureId: procDoc.id, referenceNo, status },
+    }),
+    dispatchWebhookEventInternal("workflow.submitted", {
+      instanceId,
+      referenceNo,
+      procedureId: procDoc.id,
+      procedureTitleAr: proc.titleAr || "",
+      procedureTitleEn: proc.titleEn || proc.titleAr || "",
+      requesterId: uid,
+      requesterNameAr,
+      requesterNameEn,
+      status,
+    }),
+  ]);
 
   return { success: true, instanceId, referenceNo, status };
 });
@@ -667,14 +681,45 @@ export const actOnWorkflowInstance = onCallGen2(async (data, context) => {
     );
   }
 
-  await logAuditSafe({
-    userId: actorId,
-    userRole: context.auth.token.role || "SUPERVISOR",
-    action: `WORKFLOW_${action}`,
-    entityType: "WORKFLOW",
-    entityId: instanceId.trim(),
-    details: { nextStatus: txResult.status, referenceNo: txResult.referenceNo },
-  });
+  const webhookPromises: Promise<unknown>[] = [];
+  if (txResult.status === "Approved") {
+    webhookPromises.push(
+      dispatchWebhookEventInternal("workflow.approved", {
+        instanceId: instanceId.trim(),
+        referenceNo: txResult.referenceNo,
+        titleAr: txResult.titleAr,
+        titleEn: txResult.titleEn,
+        actorId,
+        comment: cleanComment,
+      }),
+    );
+  } else if (txResult.status === "Rejected") {
+    webhookPromises.push(
+      dispatchWebhookEventInternal("workflow.rejected", {
+        instanceId: instanceId.trim(),
+        referenceNo: txResult.referenceNo,
+        titleAr: txResult.titleAr,
+        titleEn: txResult.titleEn,
+        actorId,
+        comment: cleanComment,
+      }),
+    );
+  }
+
+  await Promise.allSettled([
+    logAuditSafe({
+      userId: actorId,
+      userRole: context.auth.token.role || "SUPERVISOR",
+      action: `WORKFLOW_${action}`,
+      entityType: "WORKFLOW",
+      entityId: instanceId.trim(),
+      details: {
+        nextStatus: txResult.status,
+        referenceNo: txResult.referenceNo,
+      },
+    }),
+    ...webhookPromises,
+  ]);
 
   return { success: true, status: txResult.status };
 });

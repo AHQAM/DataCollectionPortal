@@ -39,6 +39,9 @@ rules_version = '2';
 //   - deviceBindings/{bindingId}: userId, device binding metadata (server-managed writes)
 //   - passwordResetRequests/{resetId}: admin-only read, server-managed writes
 //   - auditLogs/{logId}: immutable append-only logs (admin-only read, server-managed writes)
+//   - webhookSubscriptions/{webhookId}: outbound webhook subscriptions (admin-only read, server-managed writes via Admin Cloud Functions callables enforcing secrets & SSRF URL checks)
+//   - webhookDeliveries/{deliveryId}: outbound webhook delivery logs (admin-only read, server-managed writes via Cloud Functions webhook engine)
+//   - apiKeys/{keyId}: external API key metadata, key prefix & SHA-256 hash — never raw key (admin-only read, server-managed writes via Admin Cloud Functions callables)
 //   - appSettings/{settingId}, translationTemplates/{templateId}: authenticated read, admin write
 //
 // ===============================================================
@@ -642,6 +645,40 @@ service cloud.firestore {
 
       // Never allow update or delete — audit logs are immutable
       allow update, delete: if false;
+    }
+
+    // ============================================================
+    // WEBHOOK SUBSCRIPTIONS COLLECTION
+    // ============================================================
+    match /webhookSubscriptions/{webhookId} {
+      // Only Admin can read webhook subscriptions
+      allow read: if isAdmin();
+
+      // Mutations happen strictly through Admin Cloud Functions callables
+      // so signing secrets and SSRF URL checks are enforced server-side
+      allow write: if false;
+    }
+
+    // ============================================================
+    // WEBHOOK DELIVERIES COLLECTION
+    // ============================================================
+    match /webhookDeliveries/{deliveryId} {
+      // Only Admin can read webhook delivery logs
+      allow read: if isAdmin();
+
+      // Written strictly by the Cloud Functions webhook engine
+      allow write: if false;
+    }
+
+    // ============================================================
+    // API KEYS COLLECTION
+    // ============================================================
+    match /apiKeys/{keyId} {
+      // Only Admin can read API key metadata (SHA-256 hash + prefix only, never raw key)
+      allow read: if isAdmin();
+
+      // Mutations happen strictly through Admin Cloud Functions callables
+      allow write: if false;
     }
 
     // ============================================================

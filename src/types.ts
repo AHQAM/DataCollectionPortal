@@ -806,3 +806,79 @@ export interface OfflineQueueItem {
   status: "QUEUED" | "SYNCING" | "SYNCED" | "FAILED";
   error?: string;
 }
+
+export type WebhookEventType =
+  | "workflow.submitted"
+  | "workflow.approved"
+  | "workflow.rejected"
+  | "announcement.published"
+  | "bi.alert_triggered"
+  | "system.ping";
+
+export interface WebhookSubscription {
+  webhookId: string;
+  name: string;
+  url: string;
+  events: WebhookEventType[];
+  isActive: boolean;
+  secretHint: string;
+  description?: string;
+  createdBy: string;
+  createdAt: string;
+  lastDeliveryAt?: string | null;
+  lastStatusCode?: number | null;
+  lastDeliveryOk?: boolean | null;
+}
+
+export interface WebhookDelivery {
+  deliveryId: string;
+  webhookId: string;
+  webhookName: string;
+  eventType: WebhookEventType;
+  targetUrl: string;
+  statusCode: number | null;
+  success: boolean;
+  durationMs: number;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export type ApiKeyScope =
+  | "read:bi"
+  | "read:merchandising"
+  | "read:workflows"
+  | "write:workflows"
+  | "read:announcements"
+  | "read:org";
+
+export interface ApiKeyRecord {
+  keyId: string;
+  name: string;
+  keyPrefix: string;
+  scopes: ApiKeyScope[];
+  isActive: boolean;
+  expiresAt?: string | null;
+  createdBy: string;
+  createdAt: string;
+  lastUsedAt?: string | null;
+  revokedAt?: string | null;
+  revokedBy?: string | null;
+}
+
+export interface AiAssistantAction {
+  type: "navigate" | "copy_text";
+  labelAr: string;
+  labelEn: string;
+  targetTab?: string;
+  copyText?: string;
+}
+
+export interface AiAssistantResponse {
+  ok: boolean;
+  provider: string;
+  model: string;
+  mode: string;
+  answer: string;
+  actions: AiAssistantAction[];
+  generatedAt: string;
+}
