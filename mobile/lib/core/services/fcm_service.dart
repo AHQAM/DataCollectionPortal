@@ -127,6 +127,14 @@ class FcmService {
     Map<String, dynamic> data,
     String title,
   ) {
+    final channelId = data['channelId'];
+    if ((channelId != null && channelId.toString().isNotEmpty) ||
+        data['type']?.toString() == 'INTERNAL_CHAT') {
+      if (channelId != null && channelId.toString().isNotEmpty) {
+        return '/chat/${Uri.encodeComponent(channelId.toString())}';
+      }
+      return '/chat';
+    }
     final instanceId = data['instanceId'];
     if (instanceId != null && instanceId.toString().isNotEmpty) {
       return '/workflows/${Uri.encodeComponent(instanceId.toString())}';

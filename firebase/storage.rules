@@ -143,5 +143,18 @@ service firebase.storage {
         && isAllowedType();
       allow update, delete: if isAdmin();
     }
+
+    // ============================================================
+    // CHAT ATTACHMENTS: /chatAttachments/{channelId}/{userId}/{fileName}
+    // Authenticated employees upload images/docs to own folder (<= 10 MB)
+    // ============================================================
+    match /chatAttachments/{channelId}/{userId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.auth.uid == userId
+        && isValidFileSize()
+        && isAllowedType();
+      allow update, delete: if isAdmin();
+    }
   }
 }

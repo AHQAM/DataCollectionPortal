@@ -81,6 +81,7 @@ describe("resolveEffectivePermissions", () => {
       canManageOrg: true,
       canManageProcedures: true,
       canViewAllDepartments: true,
+      canCreateChannels: true,
     });
   });
 
@@ -99,6 +100,7 @@ describe("resolveEffectivePermissions", () => {
       canManageOrg: true,
       canManageProcedures: true,
       canViewAllDepartments: false,
+      canCreateChannels: false,
     });
   });
 
@@ -110,6 +112,7 @@ describe("resolveEffectivePermissions", () => {
       canManageOrg: false,
       canManageProcedures: false,
       canViewAllDepartments: false,
+      canCreateChannels: false,
     });
   });
 });

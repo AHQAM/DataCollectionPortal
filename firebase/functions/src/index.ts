@@ -148,3 +148,12 @@ export { createApiKey, revokeApiKey } from "./apiKeyManagement";
 export { portalApi } from "./portalApiGateway";
 export { askPortalAssistant } from "./portalAiAssistant";
 export { deployDepartmentStarterPack } from "./starterPacksEngine";
+
+// Unified Internal Company Messaging (Web & Flutter)
+export {
+  listChatDirectory,
+  startDirectChat,
+  createChatChannel,
+  updateChatChannelMembers,
+  sendChatMessage,
+} from "./chatEngine";

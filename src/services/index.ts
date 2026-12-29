@@ -10,3 +10,4 @@ export { workflowApi } from "./workflowApi";
 export { biApi } from "./biApi";
 export { announcementApi } from "./announcementApi";
 export { integrationsApi } from "./integrationsApi";
+export { chatApi } from "./chatApi";

@@ -15,6 +15,8 @@ import '../../features/workflows/presentation/workflow_detail_loader_screen.dart
 import '../../features/announcements/presentation/announcements_screen.dart';
 import '../../features/merchandising/presentation/merchandising_hub_screen.dart';
 import '../../features/ai_copilot/presentation/ai_copilot_screen.dart';
+import '../../features/chat/presentation/chat_hub_screen.dart';
+import '../../features/chat/presentation/chat_room_screen.dart';
 
 part 'app_router.g.dart';
 
@@ -123,6 +125,17 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: '/ai-copilot',
         builder: (context, state) => const AiCopilotScreen(),
+      ),
+      GoRoute(
+        path: '/chat',
+        builder: (context, state) => const ChatHubScreen(),
+      ),
+      GoRoute(
+        path: '/chat/:channelId',
+        builder: (context, state) => ChatRoomScreen(
+          channelId: state.pathParameters['channelId']!,
+          title: state.uri.queryParameters['title'],
+        ),
       ),
     ],
   );

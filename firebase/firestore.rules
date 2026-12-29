@@ -28,6 +28,8 @@ rules_version = '2';
 //   - biAlertRules/{ruleId}: BI KPI alert rule definitions (server-managed writes via saveBiAlertRule / deleteBiAlertRule / runBiAlertSweepNow)
 //   - announcements/{announcementId}: announcementId, titleAr, titleEn, bodyAr, bodyEn, category, priority, status ('Draft' | 'Published' | 'Archived'), isPinned, requireAcknowledgement, attachmentUrl?, attachmentName?, visibility, expiresAt?, ackCount, createdBy, createdByNameAr, createdByNameEn, createdAt, publishedAt?, updatedAt (server-managed writes via announcementManagement.ts)
 //   - announcementAcks/{ackId}: ackId, announcementId, userId, userNameAr, userNameEn, departmentId?, branchId?, acknowledgedAt (server-managed writes via announcementManagement.ts)
+//   - chatChannels/{channelId}: channelId, type ('GENERAL' | 'CHANNEL' | 'DM'), nameAr?, nameEn?, memberIds (list<string>), adminIds (list<string>), isArchived (bool), createdBy, createdAt, updatedAt, lastMessageAt?, lastMessagePreview? (server-managed writes via chat Cloud Functions)
+//   - chatChannels/{channelId}/messages/{messageId}: messageId, channelId, senderId, senderNameAr, senderNameEn, body, createdAt, updatedAt? (server-managed writes via sendChatMessage Cloud Function)
 //   - requests/{requestId}: requestId, status, branchId, targetBranches, targetRegions (server-managed writes)
 //   - request_fields/{fieldId} & requests/{requestId}/fields/{fieldId}: form field definitions (server-managed writes)
 //   - requestTemplates/{templateId}: admin templates (server-managed writes)
@@ -112,6 +114,22 @@ service cloud.firestore {
       return isSupervisor()
         && (data.get('branchId', '') == request.auth.token.branchId
           || data.get('targetBranches', []).hasAny([request.auth.token.branchId]));
+    }
+
+    function canReadChatChannelData(channelData) {
+      return channelData.get('type', '') == 'GENERAL'
+        || channelData.get('memberIds', []).hasAny([request.auth.uid]);
+    }
+
+    function canReadChatChannel(channelId) {
+      return isAuthenticated() && (
+        isAdmin()
+        || channelId == 'general'
+        || (exists(/databases/$(database)/documents/chatChannels/$(channelId))
+            && canReadChatChannelData(
+              get(/databases/$(database)/documents/chatChannels/$(channelId)).data
+            ))
+      );
     }
 
     function isNonEmptyString(val, maxLen) {
@@ -679,6 +697,37 @@ service cloud.firestore {
 
       // Mutations happen strictly through Admin Cloud Functions callables
       allow write: if false;
+    }
+
+    // ============================================================
+    // CHAT CHANNELS & MESSAGES (PHASE 7A UNIFIED INTERNAL CHAT)
+    // ============================================================
+    match /chatChannels/{channelId} {
+      // Admin can read all channels.
+      // Any authenticated user can read GENERAL channels or private channels/DMs
+      // where their UID is in memberIds.
+      // Note: .hasAny([uid]) enforces list semantics (rejects maps/strings/null)
+      // while remaining compatible with Firestore's array-contains query planner.
+      allow read: if isAuthenticated() && (
+        isAdmin()
+        || resource.data.get('type', '') == 'GENERAL'
+        || resource.data.get('memberIds', []).hasAny([request.auth.uid])
+      );
+
+      // All channel creation, DM creation, membership updates, and archiving are
+      // enforced exclusively via server-side Cloud Functions callables.
+      allow write: if false;
+
+      match /messages/{messageId} {
+        // Admin can read all messages.
+        // Any authenticated user can read messages in the 'general' channel or any
+        // existing channel whose type is 'GENERAL' or whose memberIds contains their UID.
+        allow read: if canReadChatChannel(channelId);
+
+        // All messages are sent via sendChatMessage Cloud Function to enforce
+        // membership, sender attribution, sanitization, and instant FCM push notifications.
+        allow write: if false;
+      }
     }
 
     // ============================================================

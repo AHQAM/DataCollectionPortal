@@ -12,6 +12,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
   canExportReports: false,
   canViewAllDepartments: false,
   canViewAllBranches: false,
+  canCreateChannels: false,
 };
 
 export interface PermissionMeta {
@@ -99,6 +100,14 @@ export const PERMISSION_METADATA: PermissionMeta[] = [
     labelEn: "All-Branch Visibility",
     descAr: "الاطلاع على بيانات كافة الفروع والمناطق",
     descEn: "View data across all geographic branches and regions",
+  },
+  {
+    key: "canCreateChannels",
+    labelAr: "إنشاء قنوات المراسلات وإدارة أعضائها",
+    labelEn: "Create Chat Channels & Manage Members",
+    descAr:
+      "إنشاء قنوات عمل جماعية جديدة وإضافة أو إزالة الأعضاء في المراسلات الداخلية",
+    descEn: "Create team/department chat channels and manage channel members",
   },
 ];
 

@@ -14,6 +14,7 @@ export interface RolePermissions {
   canExportReports: boolean;
   canViewAllDepartments: boolean;
   canViewAllBranches: boolean;
+  canCreateChannels?: boolean;
 }
 
 export interface Department {
@@ -881,4 +882,56 @@ export interface AiAssistantResponse {
   answer: string;
   actions: AiAssistantAction[];
   generatedAt: string;
+}
+
+export type ChatChannelType = "GENERAL" | "CHANNEL" | "DM";
+
+export interface ChatDirectoryMember {
+  userId: string;
+  userNameAr: string;
+  userNameEn: string;
+  role: string;
+  departmentId?: string | null;
+  branchId?: string | null;
+  jobTitleAr?: string | null;
+  jobTitleEn?: string | null;
+}
+
+export interface ChatChannel {
+  channelId: string;
+  type: ChatChannelType;
+  nameAr: string;
+  nameEn: string;
+  description?: string;
+  memberIds: string[];
+  memberNames?: Record<string, { ar: string; en: string }>;
+  adminIds: string[];
+  isArchived?: boolean;
+  lastMessageText?: string;
+  lastMessageAt?: string;
+  lastMessageSenderId?: string | null;
+  lastMessageSenderName?: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ChatMessageReply {
+  messageId: string;
+  senderName: string;
+  textPreview: string;
+}
+
+export interface ChatMessage {
+  messageId: string;
+  channelId: string;
+  senderId: string;
+  senderNameAr: string;
+  senderNameEn: string;
+  senderRole: string;
+  text: string;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  attachmentType?: string | null;
+  replyTo?: ChatMessageReply | null;
+  createdAt: string;
 }

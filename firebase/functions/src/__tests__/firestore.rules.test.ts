@@ -1740,4 +1740,394 @@ describe("Firestore access rules", () => {
       }
     });
   });
+
+  describe("chatChannels and messages subcollection", () => {
+    beforeEach(async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const firestore = context.firestore();
+
+        // Company-wide GENERAL channel
+        await setDoc(doc(firestore, "chatChannels/general"), {
+          channelId: "general",
+          type: "GENERAL",
+          nameAr: "القناة العامة",
+          nameEn: "General",
+          memberIds: [],
+          adminIds: ["admin-1"],
+          isArchived: false,
+          createdBy: "admin-1",
+          createdAt: "2026-12-29T08:00:00.000Z",
+          updatedAt: "2026-12-29T08:00:00.000Z",
+        });
+        await setDoc(
+          doc(firestore, "chatChannels/general/messages/MSG-GEN-1"),
+          {
+            messageId: "MSG-GEN-1",
+            channelId: "general",
+            senderId: "admin-1",
+            body: "Welcome to company chat",
+            createdAt: "2026-12-29T08:01:00.000Z",
+          },
+        );
+
+        // Additional GENERAL channel (non-'general' doc ID) to verify type == 'GENERAL' rule
+        await setDoc(doc(firestore, "chatChannels/all-hands"), {
+          channelId: "all-hands",
+          type: "GENERAL",
+          nameAr: "إعلانات الفريق",
+          nameEn: "All Hands",
+          memberIds: [],
+          adminIds: ["admin-1"],
+          isArchived: false,
+          createdBy: "admin-1",
+          createdAt: "2026-12-29T08:00:00.000Z",
+          updatedAt: "2026-12-29T08:00:00.000Z",
+        });
+        await setDoc(
+          doc(firestore, "chatChannels/all-hands/messages/MSG-AH-1"),
+          {
+            messageId: "MSG-AH-1",
+            channelId: "all-hands",
+            senderId: "admin-1",
+            body: "Quarterly town hall update",
+            createdAt: "2026-12-29T08:02:00.000Z",
+          },
+        );
+
+        // Private CHANNEL with specific members
+        await setDoc(doc(firestore, "chatChannels/CH-SALES"), {
+          channelId: "CH-SALES",
+          type: "CHANNEL",
+          nameAr: "فريق المبيعات",
+          nameEn: "Sales Team",
+          memberIds: ["rep-1", "supervisor-1"],
+          adminIds: ["supervisor-1"],
+          isArchived: false,
+          createdBy: "supervisor-1",
+          createdAt: "2026-12-29T08:05:00.000Z",
+          updatedAt: "2026-12-29T08:05:00.000Z",
+        });
+        await setDoc(
+          doc(firestore, "chatChannels/CH-SALES/messages/MSG-SALES-1"),
+          {
+            messageId: "MSG-SALES-1",
+            channelId: "CH-SALES",
+            senderId: "supervisor-1",
+            body: "Sales targets updated",
+            createdAt: "2026-12-29T08:06:00.000Z",
+          },
+        );
+
+        // Private DM between rep-1 and rep-2
+        await setDoc(doc(firestore, "chatChannels/dm_rep-1_rep-2"), {
+          channelId: "dm_rep-1_rep-2",
+          type: "DM",
+          memberIds: ["rep-1", "rep-2"],
+          adminIds: [],
+          isArchived: false,
+          createdBy: "rep-1",
+          createdAt: "2026-12-29T08:10:00.000Z",
+          updatedAt: "2026-12-29T08:10:00.000Z",
+        });
+        await setDoc(
+          doc(firestore, "chatChannels/dm_rep-1_rep-2/messages/MSG-DM-1"),
+          {
+            messageId: "MSG-DM-1",
+            channelId: "dm_rep-1_rep-2",
+            senderId: "rep-1",
+            body: "Hi, can you cover region 101?",
+            createdAt: "2026-12-29T08:11:00.000Z",
+          },
+        );
+
+        // Malformed channel where memberIds is a map instead of a list (type-safety regression)
+        await setDoc(doc(firestore, "chatChannels/CH-MALFORMED"), {
+          channelId: "CH-MALFORMED",
+          type: "CHANNEL",
+          memberIds: { "rep-outsider": true },
+          adminIds: [],
+          isArchived: false,
+        });
+        await setDoc(
+          doc(firestore, "chatChannels/CH-MALFORMED/messages/MSG-MAL-1"),
+          {
+            messageId: "MSG-MAL-1",
+            channelId: "CH-MALFORMED",
+            senderId: "admin-1",
+            body: "Should not be readable via map memberIds",
+          },
+        );
+
+        // Orphaned message whose parent channel does not exist
+        await setDoc(
+          doc(firestore, "chatChannels/CH-ORPHAN/messages/MSG-ORPHAN-1"),
+          {
+            messageId: "MSG-ORPHAN-1",
+            channelId: "CH-ORPHAN",
+            senderId: "admin-1",
+            body: "Orphaned message",
+          },
+        );
+      });
+    });
+
+    it("allows any authenticated user to read GENERAL channels and their messages", async () => {
+      const contexts = [
+        testEnv.authenticatedContext("rep-outsider", {
+          role: "REP",
+          branchId: "branch-9",
+        }),
+        testEnv.authenticatedContext("supervisor-other", {
+          role: "SUPERVISOR",
+          branchId: "branch-9",
+        }),
+        testEnv.authenticatedContext("plain-user", {}),
+      ];
+
+      for (const ctx of contexts) {
+        const db = ctx.firestore();
+        await assertSucceeds(getDoc(doc(db, "chatChannels/general")));
+        await assertSucceeds(
+          getDoc(doc(db, "chatChannels/general/messages/MSG-GEN-1")),
+        );
+        const genMsgs = await assertSucceeds(
+          getDocs(collection(db, "chatChannels/general/messages")),
+        );
+        expect(genMsgs.docs.map((d) => d.id)).toEqual(["MSG-GEN-1"]);
+
+        await assertSucceeds(getDoc(doc(db, "chatChannels/all-hands")));
+        const allHandsMsgs = await assertSucceeds(
+          getDocs(collection(db, "chatChannels/all-hands/messages")),
+        );
+        expect(allHandsMsgs.docs.map((d) => d.id)).toEqual(["MSG-AH-1"]);
+
+        const generalQuery = await assertSucceeds(
+          getDocs(
+            query(
+              collection(db, "chatChannels"),
+              where("type", "==", "GENERAL"),
+            ),
+          ),
+        );
+        expect(generalQuery.docs.map((d) => d.id).sort()).toEqual([
+          "all-hands",
+          "general",
+        ]);
+      }
+    });
+
+    it("allows members to read private CHANNELs, DMs, and their messages, and allows ADMIN to read everything", async () => {
+      const rep1Db = testEnv
+        .authenticatedContext("rep-1", { role: "REP", branchId: "branch-1" })
+        .firestore();
+      const rep2Db = testEnv
+        .authenticatedContext("rep-2", { role: "REP", branchId: "branch-1" })
+        .firestore();
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+
+      // rep-1 is a member of CH-SALES and dm_rep-1_rep-2
+      await assertSucceeds(getDoc(doc(rep1Db, "chatChannels/CH-SALES")));
+      await assertSucceeds(
+        getDoc(doc(rep1Db, "chatChannels/CH-SALES/messages/MSG-SALES-1")),
+      );
+      const salesMsgs = await assertSucceeds(
+        getDocs(collection(rep1Db, "chatChannels/CH-SALES/messages")),
+      );
+      expect(salesMsgs.docs.map((d) => d.id)).toEqual(["MSG-SALES-1"]);
+
+      await assertSucceeds(getDoc(doc(rep1Db, "chatChannels/dm_rep-1_rep-2")));
+      const dmMsgs = await assertSucceeds(
+        getDocs(collection(rep1Db, "chatChannels/dm_rep-1_rep-2/messages")),
+      );
+      expect(dmMsgs.docs.map((d) => d.id)).toEqual(["MSG-DM-1"]);
+
+      // Member query using array-contains aligns with Firestore query planner
+      const memberChannels = await assertSucceeds(
+        getDocs(
+          query(
+            collection(rep1Db, "chatChannels"),
+            where("memberIds", "array-contains", "rep-1"),
+          ),
+        ),
+      );
+      expect(memberChannels.docs.map((d) => d.id).sort()).toEqual([
+        "CH-SALES",
+        "dm_rep-1_rep-2",
+      ]);
+
+      // rep-2 is a member of dm_rep-1_rep-2
+      await assertSucceeds(getDoc(doc(rep2Db, "chatChannels/dm_rep-1_rep-2")));
+      await assertSucceeds(
+        getDoc(doc(rep2Db, "chatChannels/dm_rep-1_rep-2/messages/MSG-DM-1")),
+      );
+
+      // ADMIN can read any channel and message even when not in memberIds
+      const allChannels = await assertSucceeds(
+        getDocs(collection(adminDb, "chatChannels")),
+      );
+      expect(allChannels.docs.map((d) => d.id).sort()).toEqual([
+        "CH-MALFORMED",
+        "CH-SALES",
+        "all-hands",
+        "dm_rep-1_rep-2",
+        "general",
+      ]);
+      await assertSucceeds(
+        getDoc(doc(adminDb, "chatChannels/CH-SALES/messages/MSG-SALES-1")),
+      );
+      await assertSucceeds(
+        getDoc(doc(adminDb, "chatChannels/dm_rep-1_rep-2/messages/MSG-DM-1")),
+      );
+    });
+
+    it("denies non-member authenticated users from reading private CHANNELs, other users' DMs, malformed memberIds, or orphaned messages", async () => {
+      const outsiderRepDb = testEnv
+        .authenticatedContext("rep-outsider", {
+          role: "REP",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const nonMemberSupervisorDb = testEnv
+        .authenticatedContext("supervisor-other", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+          canViewAllDepartments: true,
+        })
+        .firestore();
+
+      for (const db of [outsiderRepDb, nonMemberSupervisorDb]) {
+        // Private CHANNEL and its messages
+        await assertFails(getDoc(doc(db, "chatChannels/CH-SALES")));
+        await assertFails(
+          getDoc(doc(db, "chatChannels/CH-SALES/messages/MSG-SALES-1")),
+        );
+        await assertFails(
+          getDocs(collection(db, "chatChannels/CH-SALES/messages")),
+        );
+
+        // Someone else's DM and its messages
+        await assertFails(getDoc(doc(db, "chatChannels/dm_rep-1_rep-2")));
+        await assertFails(
+          getDoc(doc(db, "chatChannels/dm_rep-1_rep-2/messages/MSG-DM-1")),
+        );
+        await assertFails(
+          getDocs(collection(db, "chatChannels/dm_rep-1_rep-2/messages")),
+        );
+
+        // Unfiltered list or querying another user's memberships
+        await assertFails(getDocs(collection(db, "chatChannels")));
+        await assertFails(
+          getDocs(
+            query(
+              collection(db, "chatChannels"),
+              where("memberIds", "array-contains", "rep-1"),
+            ),
+          ),
+        );
+
+        // Orphaned messages with no parent channel doc
+        await assertFails(
+          getDoc(doc(db, "chatChannels/CH-ORPHAN/messages/MSG-ORPHAN-1")),
+        );
+        await assertFails(
+          getDocs(collection(db, "chatChannels/CH-ORPHAN/messages")),
+        );
+      }
+
+      // Malformed non-list memberIds map must NOT grant access
+      await assertFails(
+        getDoc(doc(outsiderRepDb, "chatChannels/CH-MALFORMED")),
+      );
+      await assertFails(
+        getDoc(
+          doc(outsiderRepDb, "chatChannels/CH-MALFORMED/messages/MSG-MAL-1"),
+        ),
+      );
+    });
+
+    it("denies unauthenticated users from reading any chatChannels or messages", async () => {
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      await assertFails(getDoc(doc(unauthDb, "chatChannels/general")));
+      await assertFails(getDoc(doc(unauthDb, "chatChannels/CH-SALES")));
+      await assertFails(getDoc(doc(unauthDb, "chatChannels/dm_rep-1_rep-2")));
+      await assertFails(getDocs(collection(unauthDb, "chatChannels")));
+      await assertFails(
+        getDocs(
+          query(
+            collection(unauthDb, "chatChannels"),
+            where("type", "==", "GENERAL"),
+          ),
+        ),
+      );
+
+      await assertFails(
+        getDoc(doc(unauthDb, "chatChannels/general/messages/MSG-GEN-1")),
+      );
+      await assertFails(
+        getDocs(collection(unauthDb, "chatChannels/general/messages")),
+      );
+      await assertFails(
+        getDoc(doc(unauthDb, "chatChannels/CH-SALES/messages/MSG-SALES-1")),
+      );
+      await assertFails(
+        getDocs(collection(unauthDb, "chatChannels/dm_rep-1_rep-2/messages")),
+      );
+    });
+
+    it("denies direct client writes (setDoc, updateDoc, deleteDoc) to chatChannels and messages for everyone including ADMIN", async () => {
+      const adminDb = testEnv
+        .authenticatedContext("admin-1", { role: "ADMIN" })
+        .firestore();
+      const memberRepDb = testEnv
+        .authenticatedContext("rep-1", { role: "REP", branchId: "branch-1" })
+        .firestore();
+      const supervisorDb = testEnv
+        .authenticatedContext("supervisor-1", {
+          role: "SUPERVISOR",
+          branchId: "branch-1",
+        })
+        .firestore();
+      const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+      for (const db of [adminDb, memberRepDb, supervisorDb, unauthDb]) {
+        // chatChannels: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "chatChannels/CH-FORGED"), {
+            channelId: "CH-FORGED",
+            type: "CHANNEL",
+            memberIds: ["rep-1"],
+            adminIds: ["rep-1"],
+            isArchived: false,
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "chatChannels/CH-SALES"), {
+            memberIds: ["rep-1", "rep-outsider"],
+          }),
+        );
+        await assertFails(deleteDoc(doc(db, "chatChannels/CH-SALES")));
+
+        // messages subcollection: create, update, delete must all fail
+        await assertFails(
+          setDoc(doc(db, "chatChannels/general/messages/MSG-FORGED"), {
+            messageId: "MSG-FORGED",
+            channelId: "general",
+            senderId: "admin-1",
+            body: "Spoofed message",
+          }),
+        );
+        await assertFails(
+          updateDoc(doc(db, "chatChannels/CH-SALES/messages/MSG-SALES-1"), {
+            body: "Tampered message",
+          }),
+        );
+        await assertFails(
+          deleteDoc(doc(db, "chatChannels/CH-SALES/messages/MSG-SALES-1")),
+        );
+      }
+    });
+  });
 });

@@ -24,6 +24,7 @@ export interface RolePermissions {
   canExportReports: boolean;
   canViewAllDepartments: boolean;
   canViewAllBranches: boolean;
+  canCreateChannels: boolean;
 }
 
 export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
@@ -38,6 +39,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
   canExportReports: false,
   canViewAllDepartments: false,
   canViewAllBranches: false,
+  canCreateChannels: false,
 };
 
 export const ROLE_PERMISSION_KEYS = Object.keys(
@@ -128,6 +130,7 @@ export interface CompactOrgClaims {
   canManageOrg: boolean;
   canManageProcedures: boolean;
   canViewAllDepartments: boolean;
+  canCreateChannels: boolean;
 }
 
 /**
@@ -154,6 +157,7 @@ export async function buildCompactOrgClaims(userData: {
     canManageOrg: isAdmin,
     canManageProcedures: isAdmin,
     canViewAllDepartments: isAdmin,
+    canCreateChannels: isAdmin,
   };
 
   if (isAdmin) {
@@ -183,6 +187,7 @@ export async function buildCompactOrgClaims(userData: {
       if (perms.canViewAllDepartments || roleData.scope === "ALL") {
         claims.canViewAllDepartments = true;
       }
+      if (perms.canCreateChannels) claims.canCreateChannels = true;
     }
   } catch (err) {
     console.warn("Could not resolve custom roles for org claims:", err);

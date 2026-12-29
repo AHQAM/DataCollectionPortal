@@ -16,6 +16,7 @@ import {
   Megaphone,
   Store,
   Plug,
+  MessageSquare,
   LucideIcon,
 } from "lucide-react";
 
@@ -68,6 +69,14 @@ export const PORTAL_NAV_ITEMS: PortalNavItem[] = [
     section: "workspace",
     labelKey: "nav.workflows",
     icon: ClipboardCheck,
+    allowedRoles: ["ADMIN", "SUPERVISOR", "REP"],
+  },
+  {
+    id: "chat",
+    section: "workspace",
+    fallbackAr: "المراسلات الداخلية",
+    fallbackEn: "Internal Chat",
+    icon: MessageSquare,
     allowedRoles: ["ADMIN", "SUPERVISOR", "REP"],
   },
   {

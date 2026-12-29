@@ -18,6 +18,12 @@ class AppConstants {
   static const String workflowInstancesCollection = 'workflowInstances';
   static const String announcementsCollection = 'announcements';
   static const String announcementAcksCollection = 'announcementAcks';
+  static const String chatChannelsCollection = 'chatChannels';
+  static const String departmentsCollection = 'departments';
+  static const String branchesCollection = 'branches';
+  static const String deviceBindingsCollection = 'deviceBindings';
+  static const String passwordResetRequestsCollection = 'passwordResetRequests';
+  static const String auditLogsCollection = 'auditLogs';
 
   // Storage Keys
   static const String deviceIdKey = 'installation_device_id';

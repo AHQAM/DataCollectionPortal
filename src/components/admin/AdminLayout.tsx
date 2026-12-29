@@ -31,6 +31,7 @@ const AdminWorkflows = lazyWithRetry(
   () => import("./AdminWorkflows"),
   "AdminWorkflows",
 );
+const AdminChat = lazyWithRetry(() => import("./AdminChat"), "AdminChat");
 const AdminAnnouncements = lazyWithRetry(
   () => import("./AdminAnnouncements"),
   "AdminAnnouncements",
@@ -266,6 +267,8 @@ export const AdminLayout: React.FC = () => {
         return <AdminDashboard onNavigate={(mod) => setCurrentModule(mod)} />;
       case "workflows":
         return <AdminWorkflows />;
+      case "chat":
+        return <AdminChat />;
       case "announcements":
         return <AdminAnnouncements />;
       case "merchandising":

@@ -37,6 +37,11 @@ class _MyRequestsScreenState extends ConsumerState<MyRequestsScreen> {
         title: Text(l10n.myRequests),
         actions: [
           IconButton(
+            icon: const Icon(Icons.chat_bubble_outline),
+            tooltip: isArabic ? 'المراسلات الداخلية' : 'Internal Chat',
+            onPressed: () => context.push('/chat'),
+          ),
+          IconButton(
             icon: const Icon(Icons.auto_awesome),
             tooltip: isArabic ? 'المساعد الذكي' : 'Ask AI Copilot',
             onPressed: () => context.push('/ai-copilot'),

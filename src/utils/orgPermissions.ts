@@ -7,6 +7,7 @@ export interface EffectiveOrgPermissions {
   canManageOrg: boolean;
   canManageProcedures: boolean;
   canViewAllDepartments: boolean;
+  canCreateChannels: boolean;
 }
 
 /**
@@ -25,6 +26,7 @@ export function resolveEffectivePermissions(
       canManageOrg: false,
       canManageProcedures: false,
       canViewAllDepartments: false,
+      canCreateChannels: false,
     };
   }
 
@@ -38,6 +40,7 @@ export function resolveEffectivePermissions(
     canManageOrg: isAdmin,
     canManageProcedures: isAdmin,
     canViewAllDepartments: isAdmin,
+    canCreateChannels: isAdmin,
   };
 
   if (isAdmin) return perms;
@@ -60,6 +63,7 @@ export function resolveEffectivePermissions(
     if (role.permissions?.canViewAllDepartments || role.scope === "ALL") {
       perms.canViewAllDepartments = true;
     }
+    if (role.permissions?.canCreateChannels) perms.canCreateChannels = true;
   }
 
   return perms;
