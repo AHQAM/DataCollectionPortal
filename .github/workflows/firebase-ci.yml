@@ -5,6 +5,7 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  workflow_dispatch:
 
 concurrency:
   group: firebase-ci-${{ github.workflow }}-${{ github.ref }}
@@ -52,13 +53,13 @@ jobs:
         run: cd firebase/functions && npm run build
 
       - name: Authenticate to Google Cloud
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LANDSURVEY_EBB3B }}
 
       - name: Configure optional AI secrets for Cloud Functions
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
@@ -74,7 +75,7 @@ jobs:
           [ -n "$AI_MODEL" ] && echo "AI_MODEL=$AI_MODEL" >> firebase/functions/.env || true
 
       - name: Deploy Cloud Functions, Firestore & Storage rules, and indexes
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
         run: |
           firebase deploy \
             --only functions,firestore:rules,firestore:indexes,storage \

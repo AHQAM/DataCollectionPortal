@@ -263,8 +263,9 @@ ${JSON.stringify(ctx)}`;
   if (geminiKey) {
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 20000);
     try {
+      // Primary: Gemini Interactions API (v1beta/interactions)
       const resp = await fetch(
         "https://generativelanguage.googleapis.com/v1beta/interactions",
         {
@@ -286,7 +287,19 @@ ${JSON.stringify(ctx)}`;
         const json = (await resp.json()) as {
           output_text?: string;
           outputs?: Array<{ text?: string }>;
+          steps?: Array<{
+            type?: string;
+            content?: Array<{ type?: string; text?: string }>;
+          }>;
         };
+        const fromSteps = Array.isArray(json.steps)
+          ? json.steps
+              .filter((s) => s.type === "model_output" || !s.type)
+              .flatMap((s) => s.content || [])
+              .map((c) => c.text || "")
+              .filter(Boolean)
+              .join("\n")
+          : "";
         const text =
           json.output_text ||
           (Array.isArray(json.outputs)
@@ -294,10 +307,51 @@ ${JSON.stringify(ctx)}`;
                 .map((o) => o.text || "")
                 .filter(Boolean)
                 .join("\n")
-            : "");
+            : "") ||
+          fromSteps;
         if (text.trim()) {
           return { provider: "gemini", model, text: text.trim() };
         }
+      } else {
+        console.warn(
+          `[portalAiAssistant] Gemini interactions HTTP ${resp.status}; attempting generateContent fallback.`,
+        );
+      }
+
+      // Secondary fallback: standard Gemini generateContent endpoint
+      const fallbackResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+          }),
+          signal: controller.signal,
+        },
+      );
+      if (fallbackResp.ok) {
+        const fbJson = (await fallbackResp.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
+        const fbText = (fbJson.candidates?.[0]?.content?.parts || [])
+          .map((p) => p.text || "")
+          .filter(Boolean)
+          .join("\n")
+          .trim();
+        if (fbText) {
+          return { provider: "gemini", model, text: fbText };
+        }
+      } else {
+        console.warn(
+          `[portalAiAssistant] Gemini generateContent HTTP ${fallbackResp.status}; falling back to Tier 1.`,
+        );
       }
     } catch (err) {
       console.warn("[portalAiAssistant] Gemini call fell back to Tier 1:", err);
