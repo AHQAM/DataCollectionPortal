@@ -254,56 +254,73 @@ async function tryGeminiGenerateContent(
   model: string,
   systemPrompt: string,
   prompt: string,
-  signal: AbortSignal,
+  timeoutMs = 20000,
 ): Promise<{ ok: boolean; status: number; text?: string; error?: string }> {
   const cleanModel = model.replace(/^models\//, "");
-  const resp = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": geminiKey,
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": geminiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.3,
+            maxOutputTokens: 1024,
+          },
+        }),
+        signal: controller.signal,
       },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-      }),
-      signal,
-    },
-  );
-  if (resp.ok) {
-    const json = (await resp.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
+    );
+    if (resp.ok) {
+      const json = (await resp.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const text = (json.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || "")
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+      if (text) return { ok: true, status: resp.status, text };
+    }
+    const errBody = await resp.text().catch(() => "");
+    return {
+      ok: false,
+      status: resp.status,
+      error: `HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 140)}` : ""}`,
     };
-    const text = (json.candidates?.[0]?.content?.parts || [])
-      .map((p) => p.text || "")
-      .filter(Boolean)
-      .join("\n")
-      .trim();
-    if (text) return { ok: true, status: resp.status, text };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error: err instanceof Error ? err.message : "Request failed",
+    };
+  } finally {
+    clearTimeout(timer);
   }
-  const errBody = await resp.text().catch(() => "");
-  return {
-    ok: false,
-    status: resp.status,
-    error: `HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 140)}` : ""}`,
-  };
 }
 
 async function discoverAvailableFlashModel(
   geminiKey: string,
-  signal: AbortSignal,
 ): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const resp = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
       {
         method: "GET",
         headers: { "x-goog-api-key": geminiKey },
-        signal,
+        signal: controller.signal,
       },
     );
     if (!resp.ok) return null;
@@ -333,7 +350,6 @@ async function discoverAvailableFlashModel(
       .filter(Boolean);
 
     if (candidates.length === 0) return null;
-    // Prefer latest stable/flash model (highest version number descending, prefer non-lite/non-exp first)
     candidates.sort((a, b) => {
       const score = (n: string) => {
         const verMatch = n.match(/gemini-(\d+(?:\.\d+)?)/);
@@ -349,6 +365,8 @@ async function discoverAvailableFlashModel(
     return candidates[0];
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -373,109 +391,46 @@ ${JSON.stringify(ctx)}`;
   if (geminiKey) {
     const preferredModel =
       process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
-    try {
-      // 1. Primary: Gemini Interactions API (v1beta/interactions)
-      const resp = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": geminiKey,
-          },
-          body: JSON.stringify({
-            model: preferredModel,
-            input: prompt,
-            system_instruction: systemPrompt,
-            store: false,
-          }),
-          signal: controller.signal,
-        },
-      );
-      if (resp.ok) {
-        const json = (await resp.json()) as {
-          output_text?: string;
-          outputs?: Array<{ text?: string }>;
-          steps?: Array<{
-            type?: string;
-            content?: Array<{ type?: string; text?: string }>;
-          }>;
-        };
-        const fromSteps = Array.isArray(json.steps)
-          ? json.steps
-              .filter((s) => s.type === "model_output" || !s.type)
-              .flatMap((s) => s.content || [])
-              .map((c) => c.text || "")
-              .filter(Boolean)
-              .join("\n")
-          : "";
-        const text =
-          json.output_text ||
-          (Array.isArray(json.outputs)
-            ? json.outputs
-                .map((o) => o.text || "")
-                .filter(Boolean)
-                .join("\n")
-            : "") ||
-          fromSteps;
-        if (text.trim()) {
-          return {
-            provider: "gemini",
-            model: preferredModel,
-            text: text.trim(),
-          };
-        }
-      }
 
-      // 2. Secondary: standard generateContent on preferredModel
-      const directAttempt = await tryGeminiGenerateContent(
+    // 1. Fast direct generateContent call (lowest latency on AI Studio Free & Tier 1)
+    const directAttempt = await tryGeminiGenerateContent(
+      geminiKey,
+      preferredModel,
+      systemPrompt,
+      prompt,
+      20000,
+    );
+    if (directAttempt.ok && directAttempt.text) {
+      return {
+        provider: "gemini",
+        model: preferredModel,
+        text: directAttempt.text,
+      };
+    }
+    lastDiagnostic = `Gemini ${preferredModel} failed (${directAttempt.error || "unknown"})`;
+
+    // 2. Fallback to ultra-fast flash-lite or auto-discovered model on timeout/404/429
+    const fallbackModel =
+      directAttempt.status === 404 || directAttempt.status === 400
+        ? await discoverAvailableFlashModel(geminiKey)
+        : "gemini-3.5-flash-lite";
+
+    if (fallbackModel && fallbackModel !== preferredModel) {
+      const fbAttempt = await tryGeminiGenerateContent(
         geminiKey,
-        preferredModel,
+        fallbackModel,
         systemPrompt,
         prompt,
-        controller.signal,
+        18000,
       );
-      if (directAttempt.ok && directAttempt.text) {
+      if (fbAttempt.ok && fbAttempt.text) {
         return {
           provider: "gemini",
-          model: preferredModel,
-          text: directAttempt.text,
+          model: fallbackModel,
+          text: fbAttempt.text,
         };
       }
-      lastDiagnostic = `Gemini ${preferredModel} failed (${directAttempt.error || "unknown"})`;
-
-      // 3. Auto-discover the newest available Flash model on this exact API key (e.g. if 404)
-      if (directAttempt.status === 404 || directAttempt.status === 400) {
-        const discovered = await discoverAvailableFlashModel(
-          geminiKey,
-          controller.signal,
-        );
-        if (discovered && discovered !== preferredModel) {
-          const discoveredAttempt = await tryGeminiGenerateContent(
-            geminiKey,
-            discovered,
-            systemPrompt,
-            prompt,
-            controller.signal,
-          );
-          if (discoveredAttempt.ok && discoveredAttempt.text) {
-            return {
-              provider: "gemini",
-              model: discovered,
-              text: discoveredAttempt.text,
-            };
-          }
-          lastDiagnostic = `Gemini ${discovered} failed (${discoveredAttempt.error || "unknown"})`;
-        }
-      }
-    } catch (err) {
-      lastDiagnostic =
-        err instanceof Error ? `Gemini error: ${err.message}` : "Gemini error";
-      console.warn("[portalAiAssistant] Gemini call fell back to Tier 1:", err);
-    } finally {
-      clearTimeout(timer);
+      lastDiagnostic = `Gemini ${fallbackModel} failed (${fbAttempt.error || "unknown"})`;
     }
   }
 

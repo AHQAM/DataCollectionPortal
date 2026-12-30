@@ -81,6 +81,70 @@ const QUICK_PROMPTS: Array<{
   },
 ];
 
+function renderInlineBold(line: string): React.ReactNode {
+  const parts = line.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-extrabold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function FormattedAiText({ text, isUser }: { text: string; isUser: boolean }) {
+  if (isUser) {
+    return <div className="whitespace-pre-wrap">{text}</div>;
+  }
+  const lines = text.split("\n");
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+        if (line.startsWith("### ")) {
+          return (
+            <h4
+              key={idx}
+              className="text-[13px] font-extrabold text-slate-900 pt-0.5"
+            >
+              {renderInlineBold(line.slice(4))}
+            </h4>
+          );
+        }
+        if (line.startsWith("## ")) {
+          return (
+            <h3
+              key={idx}
+              className="text-sm font-extrabold text-slate-900 pt-0.5"
+            >
+              {renderInlineBold(line.slice(3))}
+            </h3>
+          );
+        }
+        if (line.startsWith("- ") || line.startsWith("* ")) {
+          return (
+            <div key={idx} className="flex items-start gap-1.5">
+              <span className="text-indigo-500 font-bold leading-5">•</span>
+              <span className="flex-1 leading-relaxed">
+                {renderInlineBold(line.slice(2))}
+              </span>
+            </div>
+          );
+        }
+        return (
+          <p key={idx} className="leading-relaxed">
+            {renderInlineBold(line)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export const PortalAiDrawer: React.FC<PortalAiDrawerProps> = ({
   isOpen,
   onClose,
@@ -285,7 +349,10 @@ export const PortalAiDrawer: React.FC<PortalAiDrawerProps> = ({
                       : "bg-slate-50 border border-slate-200 text-slate-800"
                   }`}
                 >
-                  <div className="whitespace-pre-wrap">{msg.text}</div>
+                  <FormattedAiText
+                    text={msg.text}
+                    isUser={msg.role === "user"}
+                  />
 
                   {msg.provider && (
                     <div className="text-[10px] font-bold text-slate-400 space-y-0.5">
