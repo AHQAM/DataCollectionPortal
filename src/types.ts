@@ -881,6 +881,7 @@ export interface AiAssistantResponse {
   mode: string;
   answer: string;
   actions: AiAssistantAction[];
+  diagnostic?: string;
   generatedAt: string;
 }
 

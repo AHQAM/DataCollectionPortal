@@ -249,23 +249,134 @@ export function buildTier1Response(
   };
 }
 
+async function tryGeminiGenerateContent(
+  geminiKey: string,
+  model: string,
+  systemPrompt: string,
+  prompt: string,
+  signal: AbortSignal,
+): Promise<{ ok: boolean; status: number; text?: string; error?: string }> {
+  const cleanModel = model.replace(/^models\//, "");
+  const resp = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": geminiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+      }),
+      signal,
+    },
+  );
+  if (resp.ok) {
+    const json = (await resp.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const text = (json.candidates?.[0]?.content?.parts || [])
+      .map((p) => p.text || "")
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+    if (text) return { ok: true, status: resp.status, text };
+  }
+  const errBody = await resp.text().catch(() => "");
+  return {
+    ok: false,
+    status: resp.status,
+    error: `HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 140)}` : ""}`,
+  };
+}
+
+async function discoverAvailableFlashModel(
+  geminiKey: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  try {
+    const resp = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+      {
+        method: "GET",
+        headers: { "x-goog-api-key": geminiKey },
+        signal,
+      },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+    const candidates = (json.models || [])
+      .filter((m) => {
+        const name = (m.name || "").toLowerCase();
+        const methods = m.supportedGenerationMethods || [];
+        return (
+          name.includes("gemini") &&
+          name.includes("flash") &&
+          !name.includes("image") &&
+          !name.includes("tts") &&
+          !name.includes("audio") &&
+          !name.includes("embedding") &&
+          !name.includes("robotics") &&
+          !name.includes("computer-use") &&
+          methods.includes("generateContent")
+        );
+      })
+      .map((m) => (m.name || "").replace(/^models\//, ""))
+      .filter(Boolean);
+
+    if (candidates.length === 0) return null;
+    // Prefer latest stable/flash model (highest version number descending, prefer non-lite/non-exp first)
+    candidates.sort((a, b) => {
+      const score = (n: string) => {
+        const verMatch = n.match(/gemini-(\d+(?:\.\d+)?)/);
+        const ver = verMatch ? parseFloat(verMatch[1]) : 0;
+        const penalty =
+          (n.includes("lite") ? 0.05 : 0) +
+          (n.includes("exp") ? 0.02 : 0) +
+          (n.includes("001") ? 0.01 : 0);
+        return ver - penalty;
+      };
+      return score(b) - score(a);
+    });
+    return candidates[0];
+  } catch {
+    return null;
+  }
+}
+
 async function callExternalLlmIfConfigured(
   prompt: string,
   lang: "ar" | "en",
   ctx: PortalLiveContext,
-): Promise<{ provider: string; model: string; text: string } | null> {
+): Promise<{
+  provider?: string;
+  model?: string;
+  text?: string;
+  diagnostic?: string;
+}> {
   const systemPrompt = `You are the smart AI Copilot inside the Company Operations & BI Portal.
 Respond concisely in ${lang === "ar" ? "Arabic" : "English"} using clean Markdown bullets.
 Strictly ground all numbers in this live RBAC-scoped JSON snapshot (never invent numbers):
 ${JSON.stringify(ctx)}`;
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  let lastDiagnostic = "GEMINI_API_KEY not configured on Cloud Functions";
+
   if (geminiKey) {
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+    const preferredModel =
+      process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
-      // Primary: Gemini Interactions API (v1beta/interactions)
+      // 1. Primary: Gemini Interactions API (v1beta/interactions)
       const resp = await fetch(
         "https://generativelanguage.googleapis.com/v1beta/interactions",
         {
@@ -275,7 +386,7 @@ ${JSON.stringify(ctx)}`;
             "x-goog-api-key": geminiKey,
           },
           body: JSON.stringify({
-            model,
+            model: preferredModel,
             input: prompt,
             system_instruction: systemPrompt,
             store: false,
@@ -310,50 +421,58 @@ ${JSON.stringify(ctx)}`;
             : "") ||
           fromSteps;
         if (text.trim()) {
-          return { provider: "gemini", model, text: text.trim() };
+          return {
+            provider: "gemini",
+            model: preferredModel,
+            text: text.trim(),
+          };
         }
-      } else {
-        console.warn(
-          `[portalAiAssistant] Gemini interactions HTTP ${resp.status}; attempting generateContent fallback.`,
-        );
       }
 
-      // Secondary fallback: standard Gemini generateContent endpoint
-      const fallbackResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": geminiKey,
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-          }),
-          signal: controller.signal,
-        },
+      // 2. Secondary: standard generateContent on preferredModel
+      const directAttempt = await tryGeminiGenerateContent(
+        geminiKey,
+        preferredModel,
+        systemPrompt,
+        prompt,
+        controller.signal,
       );
-      if (fallbackResp.ok) {
-        const fbJson = (await fallbackResp.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
+      if (directAttempt.ok && directAttempt.text) {
+        return {
+          provider: "gemini",
+          model: preferredModel,
+          text: directAttempt.text,
         };
-        const fbText = (fbJson.candidates?.[0]?.content?.parts || [])
-          .map((p) => p.text || "")
-          .filter(Boolean)
-          .join("\n")
-          .trim();
-        if (fbText) {
-          return { provider: "gemini", model, text: fbText };
-        }
-      } else {
-        console.warn(
-          `[portalAiAssistant] Gemini generateContent HTTP ${fallbackResp.status}; falling back to Tier 1.`,
+      }
+      lastDiagnostic = `Gemini ${preferredModel} failed (${directAttempt.error || "unknown"})`;
+
+      // 3. Auto-discover the newest available Flash model on this exact API key (e.g. if 404)
+      if (directAttempt.status === 404 || directAttempt.status === 400) {
+        const discovered = await discoverAvailableFlashModel(
+          geminiKey,
+          controller.signal,
         );
+        if (discovered && discovered !== preferredModel) {
+          const discoveredAttempt = await tryGeminiGenerateContent(
+            geminiKey,
+            discovered,
+            systemPrompt,
+            prompt,
+            controller.signal,
+          );
+          if (discoveredAttempt.ok && discoveredAttempt.text) {
+            return {
+              provider: "gemini",
+              model: discovered,
+              text: discoveredAttempt.text,
+            };
+          }
+          lastDiagnostic = `Gemini ${discovered} failed (${discoveredAttempt.error || "unknown"})`;
+        }
       }
     } catch (err) {
+      lastDiagnostic =
+        err instanceof Error ? `Gemini error: ${err.message}` : "Gemini error";
       console.warn("[portalAiAssistant] Gemini call fell back to Tier 1:", err);
     } finally {
       clearTimeout(timer);
@@ -365,7 +484,7 @@ ${JSON.stringify(ctx)}`;
   if (aiUrl && aiKey) {
     const model = process.env.AI_MODEL?.trim() || "gpt-4o-mini";
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const resp = await fetch(aiUrl, {
         method: "POST",
@@ -402,7 +521,7 @@ ${JSON.stringify(ctx)}`;
     }
   }
 
-  return null;
+  return { diagnostic: lastDiagnostic };
 }
 
 async function gatherLiveContext(
@@ -579,11 +698,11 @@ export const askPortalAssistant = onCallGen2(async (data, context) => {
   const tier1 = buildTier1Response(prompt, lang, mode, liveContext);
 
   const external = await callExternalLlmIfConfigured(prompt, lang, liveContext);
-  if (external) {
+  if (external.text && external.provider) {
     return {
       ok: true,
       provider: external.provider,
-      model: external.model,
+      model: external.model || "gemini",
       mode,
       answer: external.text,
       actions: tier1.actions,
@@ -591,6 +710,7 @@ export const askPortalAssistant = onCallGen2(async (data, context) => {
     };
   }
 
+  const isAdmin = context.auth.token?.role === USER_ROLES.ADMIN;
   return {
     ok: true,
     provider: "portal-smart-engine",
@@ -598,6 +718,9 @@ export const askPortalAssistant = onCallGen2(async (data, context) => {
     mode,
     answer: tier1.answer,
     actions: tier1.actions,
+    ...(isAdmin && external.diagnostic
+      ? { diagnostic: external.diagnostic }
+      : {}),
     generatedAt: new Date().toISOString(),
   };
 });

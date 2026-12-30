@@ -140,4 +140,67 @@ describe("Phase 5D — Provider-Agnostic Smart AI Copilot (portalAiAssistant)", 
     );
     expect(proc.answer).toContain("Shelf Photo Evidence");
   });
+
+  it("auto-discovers newest available Flash model if default model returns 404", async () => {
+    const origFetch = global.fetch;
+    process.env.GEMINI_API_KEY = "AIzaTestFakeKey123";
+    global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+      const s = String(url);
+      if (s.includes("/v1beta/interactions")) {
+        return {
+          ok: false,
+          status: 404,
+          text: async () => "not found",
+        } as Response;
+      }
+      if (s.includes("gemini-3.8-flash:generateContent")) {
+        return {
+          ok: false,
+          status: 404,
+          text: async () => "model not found",
+        } as Response;
+      }
+      if (s.includes("/v1beta/models?pageSize=100")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            models: [
+              {
+                name: "models/gemini-2.5-flash",
+                supportedGenerationMethods: ["generateContent"],
+              },
+            ],
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: "Live Gemini answer grounded in KPIs." }],
+              },
+            },
+          ],
+        }),
+      } as Response;
+    }) as unknown as typeof fetch;
+
+    try {
+      const wrapped = testEnv.wrap(askPortalAssistant);
+      const res = await wrapped(
+        { prompt: "Summarize today", lang: "en" },
+        { auth: { uid: "admin1", token: { role: "ADMIN" } } },
+      );
+      expect(res.provider).toBe("gemini");
+      expect(res.model).toBe("gemini-2.5-flash");
+      expect(res.answer).toContain("Live Gemini answer");
+    } finally {
+      global.fetch = origFetch;
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
 });

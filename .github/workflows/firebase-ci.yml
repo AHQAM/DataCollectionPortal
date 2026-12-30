@@ -68,11 +68,21 @@ jobs:
           AI_MODEL: ${{ secrets.AI_MODEL }}
         run: |
           rm -f firebase/functions/.env
-          [ -n "$GEMINI_API_KEY" ] && echo "GEMINI_API_KEY=$GEMINI_API_KEY" >> firebase/functions/.env || true
-          [ -n "$GEMINI_MODEL" ] && echo "GEMINI_MODEL=$GEMINI_MODEL" >> firebase/functions/.env || true
-          [ -n "$AI_API_URL" ] && echo "AI_API_URL=$AI_API_URL" >> firebase/functions/.env || true
-          [ -n "$AI_API_KEY" ] && echo "AI_API_KEY=$AI_API_KEY" >> firebase/functions/.env || true
-          [ -n "$AI_MODEL" ] && echo "AI_MODEL=$AI_MODEL" >> firebase/functions/.env || true
+          CLEAN_GEMINI_KEY="$(printf '%s' "$GEMINI_API_KEY" | tr -d '\r\n ')"
+          CLEAN_GEMINI_MODEL="$(printf '%s' "$GEMINI_MODEL" | tr -d '\r\n ')"
+          CLEAN_AI_URL="$(printf '%s' "$AI_API_URL" | tr -d '\r\n ')"
+          CLEAN_AI_KEY="$(printf '%s' "$AI_API_KEY" | tr -d '\r\n ')"
+          CLEAN_AI_MODEL="$(printf '%s' "$AI_MODEL" | tr -d '\r\n ')"
+          if [ -n "$CLEAN_GEMINI_KEY" ]; then
+            echo "GEMINI_API_KEY=$CLEAN_GEMINI_KEY" >> firebase/functions/.env
+            echo "GEMINI_API_KEY detected and written to firebase/functions/.env"
+          else
+            echo "GEMINI_API_KEY secret is empty or not set in Repository Secrets"
+          fi
+          [ -n "$CLEAN_GEMINI_MODEL" ] && echo "GEMINI_MODEL=$CLEAN_GEMINI_MODEL" >> firebase/functions/.env || true
+          [ -n "$CLEAN_AI_URL" ] && echo "AI_API_URL=$CLEAN_AI_URL" >> firebase/functions/.env || true
+          [ -n "$CLEAN_AI_KEY" ] && echo "AI_API_KEY=$CLEAN_AI_KEY" >> firebase/functions/.env || true
+          [ -n "$CLEAN_AI_MODEL" ] && echo "AI_MODEL=$CLEAN_AI_MODEL" >> firebase/functions/.env || true
 
       - name: Deploy Cloud Functions, Firestore & Storage rules, and indexes
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'

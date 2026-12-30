@@ -39,6 +39,7 @@ interface ChatMessage {
   text: string;
   provider?: string;
   model?: string;
+  diagnostic?: string;
   actions?: AiAssistantAction[];
 }
 
@@ -140,6 +141,7 @@ export const PortalAiDrawer: React.FC<PortalAiDrawerProps> = ({
           text: res.data!.answer,
           provider: res.data!.provider,
           model: res.data!.model,
+          diagnostic: res.data!.diagnostic,
           actions: res.data!.actions,
         },
       ]);
@@ -286,12 +288,19 @@ export const PortalAiDrawer: React.FC<PortalAiDrawerProps> = ({
                   <div className="whitespace-pre-wrap">{msg.text}</div>
 
                   {msg.provider && (
-                    <div className="text-[10px] font-bold text-slate-400">
-                      {msg.provider === "portal-smart-engine"
-                        ? isAr
-                          ? "المحرك الذكي المدمج • بيانات حية"
-                          : "Built-in Smart Engine • Live Data"
-                        : `${msg.provider} (${msg.model || "AI"})`}
+                    <div className="text-[10px] font-bold text-slate-400 space-y-0.5">
+                      <div>
+                        {msg.provider === "portal-smart-engine"
+                          ? isAr
+                            ? "المحرك الذكي المدمج • بيانات حية"
+                            : "Built-in Smart Engine • Live Data"
+                          : `${msg.provider} (${msg.model || "AI"})`}
+                      </div>
+                      {msg.diagnostic && (
+                        <div className="text-[10px] text-amber-600 font-mono break-all">
+                          {msg.diagnostic}
+                        </div>
+                      )}
                     </div>
                   )}
 
