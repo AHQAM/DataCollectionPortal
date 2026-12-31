@@ -236,4 +236,42 @@ describe("AdminWorkflows Component", () => {
       }),
     );
   });
+
+  it("filters and displays the 4 official company forms in Starter Templates", async () => {
+    const user = userEvent.setup();
+    render(<AdminWorkflows />);
+
+    await user.click(
+      screen.getByRole("button", { name: /Starter Templates/i }),
+    );
+    await user.click(screen.getByRole("button", { name: /Company Official/i }));
+
+    expect(
+      screen.getByText("Credit Limit Increase Request"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Exceptional Commercial Offer (FSF#31-13)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Nafith Promissory Note (Company to Individual)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Customer Data Extraction & Onboarding (FSF#31-07)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("FSF#31-13,rev.0")).toBeInTheDocument();
+    expect(screen.getByText("FSF#31-07,rev.0")).toBeInTheDocument();
+
+    const quickDraftButtons = screen.getAllByRole("button", {
+      name: /Quick Draft/i,
+    });
+    expect(quickDraftButtons).toHaveLength(4);
+    await user.click(quickDraftButtons[0]);
+
+    expect(saveProcedure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: "SALES_CREDIT_LIMIT",
+        category: "Sales",
+      }),
+    );
+  });
 });

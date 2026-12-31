@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { X, Sparkles, SlidersHorizontal, Zap } from "lucide-react";
+import {
+  X,
+  Sparkles,
+  SlidersHorizontal,
+  Zap,
+  BadgeCheck,
+  Search,
+} from "lucide-react";
 import {
   ProcedureTemplate,
   STARTER_PROCEDURE_TEMPLATES,
@@ -15,8 +22,9 @@ interface ProcedureTemplatePickerModalProps {
 
 const CATEGORIES = [
   "ALL",
-  "HR",
+  "COMPANY",
   "Sales",
+  "HR",
   "Merchandising",
   "IT",
   "Operations",
@@ -27,15 +35,29 @@ export const ProcedureTemplatePickerModal: React.FC<
 > = ({ isOpen, onClose, lang, onCustomizeTemplate, onQuickCreateTemplate }) => {
   const isAr = lang === "ar";
   const [category, setCategory] = useState<string>("ALL");
+  const [query, setQuery] = useState("");
   const [creatingId, setCreatingId] = useState<string | null>(null);
 
-  const filtered = useMemo(
-    () =>
-      category === "ALL"
-        ? STARTER_PROCEDURE_TEMPLATES
-        : STARTER_PROCEDURE_TEMPLATES.filter((t) => t.category === category),
-    [category],
-  );
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return STARTER_PROCEDURE_TEMPLATES.filter((t) => {
+      const catMatch =
+        category === "ALL"
+          ? true
+          : category === "COMPANY"
+            ? Boolean(t.isCompanyOfficial)
+            : t.category === category;
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
+        t.titleAr.toLowerCase().includes(q) ||
+        t.titleEn.toLowerCase().includes(q) ||
+        t.code.toLowerCase().includes(q) ||
+        (t.formRef || "").toLowerCase().includes(q) ||
+        t.descriptionAr.toLowerCase().includes(q)
+      );
+    });
+  }, [category, query]);
 
   if (!isOpen) return null;
 
@@ -77,22 +99,46 @@ export const ProcedureTemplatePickerModal: React.FC<
           </button>
         </div>
 
-        {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer ${
-                category === cat
-                  ? "bg-purple-900 text-white border-purple-900"
-                  : "bg-slate-50 text-slate-600 border-slate-200 hover:border-purple-300"
-              }`}
-            >
-              {cat === "ALL" ? (isAr ? "الكل" : "All") : cat}
-            </button>
-          ))}
+        {/* Category Filter Pills & Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer ${
+                  category === cat
+                    ? cat === "COMPANY"
+                      ? "bg-[#0F4285] text-white border-[#0F4285]"
+                      : "bg-purple-900 text-white border-purple-900"
+                    : cat === "COMPANY"
+                      ? "bg-blue-50 text-[#0F4285] border-blue-200 hover:border-[#0F4285]"
+                      : "bg-slate-50 text-slate-600 border-slate-200 hover:border-purple-300"
+                }`}
+              >
+                {cat === "ALL"
+                  ? isAr
+                    ? "الكل"
+                    : "All"
+                  : cat === "COMPANY"
+                    ? isAr
+                      ? "نماذج الشركة المعتمدة"
+                      : "Company Official"
+                    : cat}
+              </button>
+            ))}
+          </div>
+          <div className="relative sm:w-52 shrink-0">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={isAr ? "بحث في القوالب..." : "Search templates..."}
+              className="w-full h-8 ps-8 pe-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-purple-400"
+            />
+          </div>
         </div>
 
         {/* Templates Grid */}
@@ -100,13 +146,30 @@ export const ProcedureTemplatePickerModal: React.FC<
           {filtered.map((tpl) => (
             <div
               key={tpl.templateId}
-              className="border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-purple-300 transition-all"
+              className={`border rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
+                tpl.isCompanyOfficial
+                  ? "border-blue-200 bg-gradient-to-br from-blue-50/40 via-white to-white hover:border-[#0F4285]"
+                  : "border-slate-200 hover:border-purple-300"
+              }`}
             >
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] font-extrabold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
-                    {tpl.code}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[10px] font-extrabold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
+                      {tpl.code}
+                    </span>
+                    {tpl.isCompanyOfficial && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#0F4285] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-lg">
+                        <BadgeCheck className="w-3 h-3" />
+                        {isAr ? "نموذج الشركة" : "Company Form"}
+                      </span>
+                    )}
+                    {tpl.formRef && (
+                      <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {tpl.formRef}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[10px] font-bold text-slate-500">
                     {tpl.category}
                   </span>

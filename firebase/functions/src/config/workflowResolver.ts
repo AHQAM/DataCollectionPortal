@@ -138,10 +138,15 @@ export function sanitizeProcedureFields(raw: unknown): ProcedureField[] {
       typeof f.labelEn === "string" && f.labelEn.trim()
         ? f.labelEn.trim().slice(0, MAX_TEXT_LEN)
         : labelAr;
-    const fieldType =
+    const rawFieldType =
       typeof f.fieldType === "string" && f.fieldType.trim()
-        ? f.fieldType.trim().slice(0, 40)
-        : "text";
+        ? f.fieldType.trim()
+        : typeof f.type === "string" && f.type.trim()
+          ? f.type.trim()
+          : "text";
+    const fieldType = (
+      rawFieldType === "number" ? "decimal" : rawFieldType
+    ).slice(0, 40);
 
     const options = Array.isArray(f.options)
       ? f.options
@@ -172,7 +177,9 @@ export function sanitizeProcedureFields(raw: unknown): ProcedureField[] {
       labelAr,
       labelEn,
       fieldType,
-      isRequired: Boolean(f.isRequired),
+      isRequired: Boolean(
+        f.isRequired !== undefined ? f.isRequired : f.required,
+      ),
       sortOrder: typeof f.sortOrder === "number" ? f.sortOrder : idx,
     };
     if (typeof f.placeholderAr === "string" && f.placeholderAr.trim()) {

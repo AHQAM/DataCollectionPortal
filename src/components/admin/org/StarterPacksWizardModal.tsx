@@ -107,17 +107,19 @@ const PACK_CARDS: Array<{
     accent: "bg-amber-50 text-amber-700 border-amber-200",
     nameAr: "حزمة المبيعات والعملاء",
     nameEn: "Sales Operations Pack",
-    descAr: "اعتمادات الخصومات الاستثنائية وطلبات فتح حسابات العملاء الجدد.",
-    descEn: "Commercial discount approvals and new customer onboarding.",
+    descAr:
+      "نماذج الشركة المعتمدة (الحد الائتماني، العرض الاستثنائي، سند نافذ، تفريغ بيانات العملاء) والخصومات.",
+    descEn:
+      "Official company sales forms (Credit Limit, Exceptional Offer, Nafith Bond, Customer Data) & discounts.",
     itemsAr: [
       "قسم المبيعات + مدير ومندوب مبيعات",
-      "طلب خصم استثنائي (تصعيد تلقائي فوق 10%)",
-      "طلب فتح حساب عميل جديد + تنبيه الطلبات المتأخرة",
+      "طلب رفع الحد الائتماني + العرض الاستثنائي (FSF#31-13)",
+      "سند نافذ + تفريغ بيانات العملاء (FSF#31-07) + تنبيه BI",
     ],
     itemsEn: [
       "Sales department + Director & Sales Rep roles",
-      "Special Discount Approval (auto-escalates > 10%)",
-      "New Customer Onboarding + Overdue BI alert",
+      "Credit Limit Increase + Exceptional Offer (FSF#31-13)",
+      "Nafith Bond + Customer Data Extraction (FSF#31-07) + BI alert",
     ],
   },
   {

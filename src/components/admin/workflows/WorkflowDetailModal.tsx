@@ -7,6 +7,8 @@ import {
   UserPlus,
   Ban,
   Printer,
+  Copy,
+  Check,
   Clock,
   FileText,
   History,
@@ -92,6 +94,7 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
   const [reassignUserId, setReassignUserId] = useState("");
   const [showReassign, setShowReassign] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [copiedOutlook, setCopiedOutlook] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const deptName = useMemo(() => {
@@ -277,6 +280,57 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
     printWin.print();
   };
 
+  const handleCopyForOutlook = async () => {
+    const dir = isAr ? "rtl" : "ltr";
+    const align = isAr ? "right" : "left";
+    const title = isAr
+      ? instance.procedureTitleAr
+      : instance.procedureTitleEn || instance.procedureTitleAr;
+
+    const rowsHtml = instance.fieldsSnapshot
+      .map((field) => {
+        const label = isAr ? field.labelAr : field.labelEn || field.labelAr;
+        const val = formatFieldValue(instance.formData[field.fieldKey], lang);
+        return `<tr><td width="44%" bgcolor="#F3F6FA" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:24px;color:#0F4285;text-align:${align};vertical-align:top;padding:9px 10px;border-bottom:1px solid #DCE5EF;background-color:#F3F6FA;font-weight:bold;">${escapeHtml(label)}</td><td width="56%" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:24px;color:#0F4285;text-align:${align};vertical-align:top;padding:9px 10px;border-bottom:1px solid #DCE5EF;white-space:pre-wrap;">${escapeHtml(val)}</td></tr>`;
+      })
+      .join("");
+
+    const markup = `<table role="presentation" dir="${dir}" align="center" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;table-layout:fixed;border-collapse:collapse;background-color:#ffffff;border:1px solid #DCE5EF;"><tr><td bgcolor="#0F4285" style="font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:28px;color:#ffffff;background-color:#0F4285;font-weight:bold;padding:12px 16px;text-align:${align};">${escapeHtml(title)} (${escapeHtml(instance.referenceNo)})</td></tr><tr><td style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:24px;color:#0F4285;text-align:${align};padding:14px;">${isAr ? "الإخوة الكرام،" : "Dear Team,"}</td></tr><tr><td style="padding:0 14px 16px;"><table dir="${dir}" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;">${rowsHtml}</table></td></tr><tr><td style="font-family:Tahoma,Arial,sans-serif;font-size:13px;line-height:22px;color:#0F4285;text-align:${align};padding:0 14px 14px;">${isAr ? "الحالة:" : "Status:"} <strong>${escapeHtml(isAr ? statusMeta.labelAr : statusMeta.labelEn)}</strong> • ${isAr ? "مقدم الطلب:" : "Requester:"} ${escapeHtml(isAr ? instance.requesterNameAr : instance.requesterNameEn)}</td></tr></table>`;
+
+    const plainText = [
+      `${title} (${instance.referenceNo})`,
+      ...instance.fieldsSnapshot.map((field) => {
+        const label = isAr ? field.labelAr : field.labelEn || field.labelAr;
+        return `${label}: ${formatFieldValue(instance.formData[field.fieldKey], lang)}`;
+      }),
+    ].join("\n");
+
+    try {
+      if (
+        typeof ClipboardItem !== "undefined" &&
+        navigator.clipboard &&
+        navigator.clipboard.write
+      ) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([markup], { type: "text/html" }),
+            "text/plain": new Blob([plainText], { type: "text/plain" }),
+          }),
+        ]);
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(plainText);
+      }
+      setCopiedOutlook(true);
+      setTimeout(() => setCopiedOutlook(false), 2500);
+    } catch {
+      setLocalError(
+        isAr
+          ? "تعذر النسخ التلقائي إلى الحافظة."
+          : "Could not copy automatically to clipboard.",
+      );
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
       <div className="bg-white w-full max-w-2xl rounded-2xl p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-5">
@@ -321,6 +375,31 @@ export const WorkflowDetailModal: React.FC<WorkflowDetailModalProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyForOutlook}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-50 hover:bg-blue-100 text-[#0F4285] border border-blue-200 cursor-pointer"
+              title={
+                isAr
+                  ? "نسخ النموذج المنسّق للصق في Outlook"
+                  : "Copy formatted table for Outlook"
+              }
+            >
+              {copiedOutlook ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {copiedOutlook
+                  ? isAr
+                    ? "تم النسخ"
+                    : "Copied"
+                  : isAr
+                    ? "نسخ لـ Outlook"
+                    : "Outlook"}
+              </span>
+            </button>
             <button
               type="button"
               onClick={handlePrintOfficialForm}

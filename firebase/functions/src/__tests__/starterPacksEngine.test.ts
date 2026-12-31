@@ -85,6 +85,43 @@ describe("Phase 6A — 1-Click Department Starter Packs Engine", () => {
     expect(Object.keys(STARTER_PACKS)).toHaveLength(4);
   });
 
+  it("deploys SALES_PACK including the 4 official company procedure templates with preserved field types", async () => {
+    const adminCtx = { auth: { uid: "admin1", token: { role: "ADMIN" } } };
+    const wrapped = testEnv.wrap(deployDepartmentStarterPack);
+
+    const res = await wrapped(
+      {
+        packIds: ["SALES_PACK"],
+        publishProcedures: true,
+      },
+      adminCtx,
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.created.procedures).toBe(6);
+
+    const creditProc = stores.procedures.get("SALES_CREDIT_LIMIT") as {
+      fields: Array<{
+        fieldKey: string;
+        fieldType: string;
+        isRequired: boolean;
+      }>;
+    };
+    expect(creditProc).toBeDefined();
+    expect(creditProc.fields).toHaveLength(16);
+    expect(
+      creditProc.fields.find((f) => f.fieldKey === "requested_credit_limit"),
+    ).toMatchObject({ fieldType: "currency", isRequired: true });
+
+    const customerDataProc = stores.procedures.get("SALES_CUSTOMER_DATA") as {
+      fields: Array<{ fieldKey: string }>;
+    };
+    expect(customerDataProc).toBeDefined();
+    expect(customerDataProc.fields).toHaveLength(26);
+    expect(stores.procedures.has("SALES_EXCEPTIONAL_OFFER")).toBe(true);
+    expect(stores.procedures.has("SALES_NAFITH_BOND")).toBe(true);
+  });
+
   it("rejects non-admin callers", async () => {
     const wrapped = testEnv.wrap(deployDepartmentStarterPack);
     await expect(

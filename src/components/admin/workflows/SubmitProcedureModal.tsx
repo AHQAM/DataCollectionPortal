@@ -106,9 +106,13 @@ export const SubmitProcedureModal: React.FC<SubmitProcedureModalProps> = ({
     }
   };
 
+  const useTwoCols = fields.length >= 6;
+
   return (
     <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-xl rounded-2xl p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div
+        className={`bg-white w-full ${useTwoCols ? "max-w-2xl" : "max-w-xl"} rounded-2xl p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto`}
+      >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
           <div>
             <h2 className="font-extrabold text-sm text-slate-900">
@@ -134,113 +138,147 @@ export const SubmitProcedureModal: React.FC<SubmitProcedureModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {fields.map((field) => {
-            const val = formData[field.fieldKey];
-            const inputId = `wf-field-${field.fieldKey}`;
-            const label = isAr ? field.labelAr : field.labelEn || field.labelAr;
+          <div
+            className={
+              useTwoCols
+                ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+                : "space-y-4"
+            }
+          >
+            {fields.map((field) => {
+              const val = formData[field.fieldKey];
+              const inputId = `wf-field-${field.fieldKey}`;
+              const label = isAr
+                ? field.labelAr
+                : field.labelEn || field.labelAr;
+              const placeholder = isAr
+                ? field.placeholderAr || field.placeholderEn
+                : field.placeholderEn || field.placeholderAr;
+              const helpText = isAr
+                ? field.helpTextAr || field.helpTextEn
+                : field.helpTextEn || field.helpTextAr;
 
-            return (
-              <div key={field.fieldKey}>
-                <label
-                  htmlFor={inputId}
-                  className="block font-bold text-slate-700 mb-1"
+              return (
+                <div
+                  key={field.fieldKey}
+                  className={
+                    useTwoCols && field.fieldType === "textarea"
+                      ? "sm:col-span-2"
+                      : ""
+                  }
                 >
-                  {label}
-                  {field.isRequired && (
-                    <span className="text-rose-600 ms-1">*</span>
-                  )}
-                </label>
+                  <label
+                    htmlFor={inputId}
+                    className="block font-bold text-slate-700 mb-1"
+                  >
+                    {label}
+                    {field.isRequired && (
+                      <span className="text-rose-600 ms-1">*</span>
+                    )}
+                  </label>
 
-                {field.fieldType === "textarea" ? (
-                  <textarea
-                    id={inputId}
-                    required={field.isRequired}
-                    rows={3}
-                    value={String(val ?? "")}
-                    onChange={(e) =>
-                      setFieldValue(field.fieldKey, e.target.value)
-                    }
-                    className="w-full p-3 rounded-xl border border-slate-300"
-                  />
-                ) : field.fieldType === "select" ? (
-                  <select
-                    id={inputId}
-                    required={field.isRequired}
-                    value={String(val ?? "")}
-                    onChange={(e) =>
-                      setFieldValue(field.fieldKey, e.target.value)
-                    }
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white"
-                  >
-                    <option value="">{isAr ? "— اختر —" : "— Select —"}</option>
-                    {(field.options || []).map((opt) => (
-                      <option key={opt.id} value={opt.value}>
-                        {isAr ? opt.labelAr : opt.labelEn || opt.labelAr}
+                  {field.fieldType === "textarea" ? (
+                    <textarea
+                      id={inputId}
+                      required={field.isRequired}
+                      rows={3}
+                      placeholder={placeholder}
+                      value={String(val ?? "")}
+                      onChange={(e) =>
+                        setFieldValue(field.fieldKey, e.target.value)
+                      }
+                      className="w-full p-3 rounded-xl border border-slate-300"
+                    />
+                  ) : field.fieldType === "select" ? (
+                    <select
+                      id={inputId}
+                      required={field.isRequired}
+                      value={String(val ?? "")}
+                      onChange={(e) =>
+                        setFieldValue(field.fieldKey, e.target.value)
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="">
+                        {isAr ? "— اختر —" : "— Select —"}
                       </option>
-                    ))}
-                  </select>
-                ) : field.fieldType === "yes_no" ? (
-                  <select
-                    id={inputId}
-                    required={field.isRequired}
-                    value={String(val ?? "")}
-                    onChange={(e) =>
-                      setFieldValue(field.fieldKey, e.target.value)
-                    }
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white"
-                  >
-                    <option value="">{isAr ? "— اختر —" : "— Select —"}</option>
-                    <option value="Yes">{isAr ? "نعم" : "Yes"}</option>
-                    <option value="No">{isAr ? "لا" : "No"}</option>
-                  </select>
-                ) : field.fieldType === "rating" ? (
-                  <select
-                    id={inputId}
-                    required={field.isRequired}
-                    value={String(val ?? "")}
-                    onChange={(e) =>
-                      setFieldValue(field.fieldKey, Number(e.target.value))
-                    }
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white"
-                  >
-                    <option value="">
-                      {isAr ? "— تقييم (1 إلى 5) —" : "— Rating (1-5) —"}
-                    </option>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n} / 5
+                      {(field.options || []).map((opt) => (
+                        <option key={opt.id} value={opt.value}>
+                          {isAr ? opt.labelAr : opt.labelEn || opt.labelAr}
+                        </option>
+                      ))}
+                    </select>
+                  ) : field.fieldType === "yes_no" ? (
+                    <select
+                      id={inputId}
+                      required={field.isRequired}
+                      value={String(val ?? "")}
+                      onChange={(e) =>
+                        setFieldValue(field.fieldKey, e.target.value)
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="">
+                        {isAr ? "— اختر —" : "— Select —"}
                       </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={inputId}
-                    type={
-                      field.fieldType === "date"
-                        ? "date"
-                        : field.fieldType === "integer" ||
-                            field.fieldType === "decimal" ||
-                            field.fieldType === "currency"
-                          ? "number"
-                          : "text"
-                    }
-                    step={
-                      field.fieldType === "decimal" ||
-                      field.fieldType === "currency"
-                        ? "0.01"
-                        : undefined
-                    }
-                    required={field.isRequired}
-                    value={String(val ?? "")}
-                    onChange={(e) =>
-                      setFieldValue(field.fieldKey, e.target.value)
-                    }
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300"
-                  />
-                )}
-              </div>
-            );
-          })}
+                      <option value="Yes">{isAr ? "نعم" : "Yes"}</option>
+                      <option value="No">{isAr ? "لا" : "No"}</option>
+                    </select>
+                  ) : field.fieldType === "rating" ? (
+                    <select
+                      id={inputId}
+                      required={field.isRequired}
+                      value={String(val ?? "")}
+                      onChange={(e) =>
+                        setFieldValue(field.fieldKey, Number(e.target.value))
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="">
+                        {isAr ? "— تقييم (1 إلى 5) —" : "— Rating (1-5) —"}
+                      </option>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n} / 5
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id={inputId}
+                      type={
+                        field.fieldType === "date"
+                          ? "date"
+                          : field.fieldType === "integer" ||
+                              field.fieldType === "decimal" ||
+                              field.fieldType === "currency"
+                            ? "number"
+                            : "text"
+                      }
+                      step={
+                        field.fieldType === "decimal" ||
+                        field.fieldType === "currency"
+                          ? "0.01"
+                          : undefined
+                      }
+                      required={field.isRequired}
+                      placeholder={placeholder}
+                      value={String(val ?? "")}
+                      onChange={(e) =>
+                        setFieldValue(field.fieldKey, e.target.value)
+                      }
+                      className="w-full h-10 px-3 rounded-xl border border-slate-300"
+                    />
+                  )}
+                  {helpText && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      {helpText}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           <div>
             <label
