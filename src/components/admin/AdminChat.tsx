@@ -21,8 +21,11 @@ import {
   Loader2,
   Globe,
   FileText,
+  Clock,
+  CheckCheck,
+  RotateCcw,
 } from "lucide-react";
-import { db } from "../../firebase";
+import { auth, db } from "../../firebase";
 import { useApp } from "../../context/AppContext";
 import { chatApi } from "../../services";
 import {
@@ -38,24 +41,40 @@ import {
   ManageMembersModal,
 } from "./chat/ChatModals";
 
+interface OptimisticChatMessage extends ChatMessage {
+  _localStatus: "sending" | "failed";
+}
+
+function generateClientMessageId(): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 10)
+      : Math.random().toString(36).slice(2, 12);
+  return `msg_${Date.now()}_${rand}`;
+}
+
 export const AdminChat: React.FC = () => {
-  const { lang, currentUser, roles } = useApp();
+  const { lang, currentUser, roles, users } = useApp();
   const isAr = lang === "ar";
-  const uid = currentUser?.userId || "";
+  const uid = currentUser?.userId || auth?.currentUser?.uid || "";
   const isAdmin = currentUser?.role === "ADMIN";
   const effectivePerms = resolveEffectivePermissions(currentUser, roles || []);
 
   const [channels, setChannels] = useState<ChatChannel[]>([]);
-  const [directory, setDirectory] = useState<ChatDirectoryMember[]>([]);
+  const [serverDirectory, setServerDirectory] = useState<ChatDirectoryMember[]>(
+    [],
+  );
   const [canCreateChannels, setCanCreateChannels] = useState(
     isAdmin || effectivePerms.canCreateChannels,
   );
   const [selectedChannelId, setSelectedChannelId] = useState<string>("general");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [optimisticMessages, setOptimisticMessages] = useState<
+    OptimisticChatMessage[]
+  >([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [draftText, setDraftText] = useState("");
   const [replyTo, setReplyTo] = useState<ChatMessageReply | null>(null);
-  const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showDmModal, setShowDmModal] = useState(false);
   const [showCreateChannelModal, setShowCreateChannelModal] = useState(false);
@@ -65,7 +84,33 @@ export const AdminChat: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Bootstrap #general and load safe colleague directory
+  // Instant colleague directory: merge already-synced store users + server directory
+  const directory = useMemo<ChatDirectoryMember[]>(() => {
+    const byId = new Map<string, ChatDirectoryMember>();
+    for (const u of users || []) {
+      if (u.isActive === false) continue;
+      const id = u.userId || u.username;
+      if (!id) continue;
+      byId.set(id, {
+        userId: id,
+        userNameAr: u.userNameAr || u.username || id,
+        userNameEn: u.userNameEn || u.userNameAr || u.username || id,
+        role: u.role || "REP",
+        departmentId: u.departmentId ?? null,
+        branchId: u.branchId ?? null,
+        jobTitleAr: u.jobTitleAr ?? null,
+        jobTitleEn: u.jobTitleEn ?? null,
+      });
+    }
+    for (const m of serverDirectory) {
+      if (m.userId) byId.set(m.userId, m);
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      a.userNameAr.localeCompare(b.userNameAr),
+    );
+  }, [users, serverDirectory]);
+
+  // Bootstrap #general and load full colleague directory (works for REPs too)
   useEffect(() => {
     if (!uid) return;
     let active = true;
@@ -73,7 +118,7 @@ export const AdminChat: React.FC = () => {
       .listChatDirectory()
       .then((res) => {
         if (!active) return;
-        setDirectory(res.directory || []);
+        setServerDirectory(res.directory || []);
         setCanCreateChannels(
           Boolean(
             res.canCreateChannels ||
@@ -127,7 +172,9 @@ export const AdminChat: React.FC = () => {
           });
           setChannels(sorted);
         },
-        (err) => console.error("[AdminChat] channel listener error:", err),
+        (err) => {
+          console.error("[AdminChat] channel listener error:", err);
+        },
       ),
     );
 
@@ -147,21 +194,47 @@ export const AdminChat: React.FC = () => {
       msgsQuery,
       (snap) => {
         const list: ChatMessage[] = [];
+        const persistedIds = new Set<string>();
         snap.forEach((docSnap) => {
           const d = docSnap.data() as ChatMessage;
-          list.push({ ...d, messageId: d.messageId || docSnap.id });
+          const id = d.messageId || docSnap.id;
+          persistedIds.add(id);
+          list.push({ ...d, messageId: id });
         });
         setMessages(list);
+        // Remove optimistic bubbles once confirmed in Firestore stream
+        if (persistedIds.size > 0) {
+          setOptimisticMessages((prev) =>
+            prev.filter((m) => !persistedIds.has(m.messageId)),
+          );
+        }
       },
-      (err) => console.error("[AdminChat] messages listener error:", err),
+      (err) => {
+        console.error("[AdminChat] messages listener error:", err);
+        setErrorBanner(
+          isAr
+            ? "تعذر مزامنة رسائل القناة حالياً."
+            : "Could not sync channel messages right now.",
+        );
+      },
     );
 
     return () => unsub();
-  }, [uid, selectedChannelId]);
+  }, [uid, selectedChannelId, isAr]);
+
+  // Combined live + optimistic messages for the currently open channel
+  const displayedMessages = useMemo(() => {
+    const persistedIds = new Set(messages.map((m) => m.messageId));
+    const pendingForChannel = optimisticMessages.filter(
+      (m) =>
+        m.channelId === selectedChannelId && !persistedIds.has(m.messageId),
+    );
+    return [...messages, ...pendingForChannel];
+  }, [messages, optimisticMessages, selectedChannelId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView?.({ behavior: "smooth" });
-  }, [messages.length, selectedChannelId]);
+  }, [displayedMessages.length, selectedChannelId]);
 
   const getChannelDisplayName = (ch: ChatChannel): string => {
     if (ch.type === "GENERAL") {
@@ -201,22 +274,27 @@ export const AdminChat: React.FC = () => {
       (activeChannel.adminIds || []).includes(uid)),
   );
 
-  const handleSend = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const targetId = activeChannel?.channelId || selectedChannelId;
-    if (!targetId || !draftText.trim() || sending) return;
-
-    setSending(true);
-    setErrorBanner(null);
+  const dispatchMessage = async (
+    targetId: string,
+    clientMessageId: string,
+    text: string,
+    reply: ChatMessageReply | null,
+  ) => {
     try {
       await chatApi.sendChatMessage({
         channelId: targetId,
-        text: draftText.trim(),
-        replyTo,
+        clientMessageId,
+        text,
+        replyTo: reply,
       });
-      setDraftText("");
-      setReplyTo(null);
     } catch (err) {
+      setOptimisticMessages((prev) =>
+        prev.map((m) =>
+          m.messageId === clientMessageId
+            ? { ...m, _localStatus: "failed" }
+            : m,
+        ),
+      );
       setErrorBanner(
         err instanceof Error
           ? err.message
@@ -224,14 +302,62 @@ export const AdminChat: React.FC = () => {
             ? "تعذر إرسال الرسالة."
             : "Failed to send message.",
       );
-    } finally {
-      setSending(false);
     }
+  };
+
+  // Instant 0ms WhatsApp-style send: clears input & appends bubble immediately, delivers in background
+  const handleSend = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const targetId = activeChannel?.channelId || selectedChannelId || "general";
+    const cleanText = draftText.trim();
+    if (!targetId || !cleanText) return;
+
+    const clientMessageId = generateClientMessageId();
+    const currentReply = replyTo;
+    const optimistic: OptimisticChatMessage = {
+      messageId: clientMessageId,
+      channelId: targetId,
+      senderId: uid,
+      senderNameAr:
+        currentUser?.userNameAr ||
+        currentUser?.username ||
+        (isAr ? "أنت" : "You"),
+      senderNameEn: currentUser?.userNameEn || currentUser?.userNameAr || "You",
+      senderRole: currentUser?.role || "ADMIN",
+      text: cleanText,
+      replyTo: currentReply,
+      createdAt: new Date().toISOString(),
+      _localStatus: "sending",
+    };
+
+    setOptimisticMessages((prev) => [...prev, optimistic]);
+    setDraftText("");
+    setReplyTo(null);
+    setErrorBanner(null);
+
+    void dispatchMessage(targetId, clientMessageId, cleanText, currentReply);
+  };
+
+  const handleRetry = (failedMsg: OptimisticChatMessage) => {
+    setErrorBanner(null);
+    setOptimisticMessages((prev) =>
+      prev.map((m) =>
+        m.messageId === failedMsg.messageId
+          ? { ...m, _localStatus: "sending" }
+          : m,
+      ),
+    );
+    void dispatchMessage(
+      failedMsg.channelId,
+      failedMsg.messageId,
+      failedMsg.text,
+      failedMsg.replyTo ?? null,
+    );
   };
 
   const handleFileAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const targetId = activeChannel?.channelId || selectedChannelId;
+    const targetId = activeChannel?.channelId || selectedChannelId || "general";
     if (!file || !targetId || !uid) return;
     setUploading(true);
     setErrorBanner(null);
@@ -239,6 +365,7 @@ export const AdminChat: React.FC = () => {
       const uploaded = await chatApi.uploadChatAttachment(targetId, uid, file);
       await chatApi.sendChatMessage({
         channelId: targetId,
+        clientMessageId: generateClientMessageId(),
         text: draftText.trim(),
         attachmentUrl: uploaded.url,
         attachmentName: uploaded.name,
@@ -458,11 +585,11 @@ export const AdminChat: React.FC = () => {
                   : "General Company Channel"}
             </h3>
             <p className="text-[11px] text-slate-500 truncate">
-              {activeChannel?.type === "GENERAL"
+              {activeChannel?.type === "GENERAL" || !activeChannel
                 ? isAr
                   ? "قناة مفتوحة لجميع الموظفين • بديل آمن لواتساب العمل"
                   : "Open to all company employees • Secure work messaging"
-                : activeChannel?.type === "CHANNEL"
+                : activeChannel.type === "CHANNEL"
                   ? `${activeChannel.memberIds?.length || 0} ${isAr ? "أعضاء" : "members"}${activeChannel.description ? ` • ${activeChannel.description}` : ""}`
                   : isAr
                     ? "محادثة مباشرة خاصة"
@@ -482,14 +609,21 @@ export const AdminChat: React.FC = () => {
         </div>
 
         {errorBanner && (
-          <div className="mx-4 mt-3 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
-            {errorBanner}
+          <div className="mx-4 mt-3 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-2">
+            <span>{errorBanner}</span>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              className="p-0.5 text-rose-600 hover:text-rose-900 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
         {/* Messages Stream */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40">
-          {messages.length === 0 ? (
+          {displayedMessages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center text-xs text-slate-400 space-y-2">
               <MessageSquare className="w-8 h-8 text-slate-300" />
               <p>
@@ -499,8 +633,12 @@ export const AdminChat: React.FC = () => {
               </p>
             </div>
           ) : (
-            messages.map((msg) => {
+            displayedMessages.map((msg) => {
               const isMine = msg.senderId === uid;
+              const localStatus =
+                "_localStatus" in msg
+                  ? (msg as OptimisticChatMessage)._localStatus
+                  : "sent";
               const senderLabel = isAr
                 ? msg.senderNameAr
                 : msg.senderNameEn || msg.senderNameAr;
@@ -517,9 +655,11 @@ export const AdminChat: React.FC = () => {
                   <div
                     className={`max-w-[80%] sm:max-w-[68%] rounded-2xl px-3.5 py-2.5 text-xs shadow-2xs space-y-1.5 ${
                       isMine
-                        ? "bg-indigo-600 text-white"
+                        ? localStatus === "failed"
+                          ? "bg-rose-600 text-white"
+                          : "bg-indigo-600 text-white"
                         : "bg-white border border-slate-200 text-slate-800"
-                    }`}
+                    } ${localStatus === "sending" ? "opacity-90" : ""}`}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span
@@ -606,16 +746,36 @@ export const AdminChat: React.FC = () => {
                     )}
 
                     <div
-                      className={`text-[10px] text-end ${
+                      className={`text-[10px] flex items-center justify-end gap-1.5 ${
                         isMine ? "text-indigo-200" : "text-slate-400"
                       }`}
                     >
-                      {msg.createdAt
-                        ? new Date(msg.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : ""}
+                      <span>
+                        {msg.createdAt
+                          ? new Date(msg.createdAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : ""}
+                      </span>
+                      {isMine && localStatus === "sending" && (
+                        <Clock className="w-3 h-3" />
+                      )}
+                      {isMine && localStatus === "sent" && (
+                        <CheckCheck className="w-3.5 h-3.5" />
+                      )}
+                      {isMine && localStatus === "failed" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRetry(msg as OptimisticChatMessage)
+                          }
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white font-bold cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>{isAr ? "إعادة" : "Retry"}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -646,7 +806,7 @@ export const AdminChat: React.FC = () => {
           </div>
         )}
 
-        {/* Composer */}
+        {/* Composer — Instant 0ms WhatsApp-style send (never blocks/loops) */}
         <form
           onSubmit={handleSend}
           className="p-3 border-t border-slate-200 bg-white flex items-center gap-2"
@@ -685,15 +845,11 @@ export const AdminChat: React.FC = () => {
 
           <button
             type="submit"
-            disabled={sending || !draftText.trim()}
+            disabled={!draftText.trim()}
             aria-label={isAr ? "إرسال الرسالة" : "Send message"}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
           >
-            {sending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4" />
-            )}
+            <Send className="w-4 h-4" />
             <span className="hidden sm:inline">{isAr ? "إرسال" : "Send"}</span>
           </button>
         </form>

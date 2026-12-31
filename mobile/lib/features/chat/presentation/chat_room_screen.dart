@@ -28,8 +28,8 @@ class ChatRoomScreen extends ConsumerStatefulWidget {
 class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
   final TextEditingController _msgCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
+  final List<ChatMessageModel> _optimisticMessages = [];
   ChatMessageReply? _replyTo;
-  bool _sending = false;
   bool _uploading = false;
 
   @override
@@ -41,21 +41,50 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
 
   Future<void> _sendText() async {
     final text = _msgCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    if (text.isEmpty) return;
+
+    final user = ref.read(authControllerProvider).value;
+    final uid = user?.uid ?? '';
+    final clientMessageId =
+        'msg_${DateTime.now().millisecondsSinceEpoch}_${text.hashCode.abs()}';
+    final replySnapshot = _replyTo;
+
+    // Instant 0ms optimistic bubble (never blocks the send button)
+    setState(() {
+      _optimisticMessages.add(
+        ChatMessageModel(
+          messageId: clientMessageId,
+          channelId: widget.channelId,
+          senderId: uid,
+          senderNameAr: 'أنت',
+          senderNameEn: 'You',
+          senderRole: user?.role ?? 'REP',
+          text: text,
+          replyTo: replySnapshot,
+          createdAt: DateTime.now(),
+        ),
+      );
+      _replyTo = null;
+    });
+    _msgCtrl.clear();
+    _scrollBottom();
+
     try {
       await ref
           .read(chatRepositoryProvider)
           .sendChatMessage(
             channelId: widget.channelId,
+            clientMessageId: clientMessageId,
             text: text,
-            replyTo: _replyTo,
+            replyTo: replySnapshot,
           );
-      _msgCtrl.clear();
-      setState(() => _replyTo = null);
-      _scrollBottom();
     } catch (e) {
       if (mounted) {
+        setState(() {
+          _optimisticMessages.removeWhere(
+            (m) => m.messageId == clientMessageId,
+          );
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppConstants.errorColor,
@@ -63,8 +92,6 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
           ),
         );
       }
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -255,7 +282,15 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
             child: messagesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text(e.toString())),
-              data: (messages) {
+              data: (persistedMessages) {
+                final persistedIds = persistedMessages
+                    .map((m) => m.messageId)
+                    .toSet();
+                final pending = _optimisticMessages
+                    .where((m) => !persistedIds.contains(m.messageId))
+                    .toList();
+                final messages = [...persistedMessages, ...pending];
+
                 if (messages.isEmpty) {
                   return Center(
                     child: Text(
@@ -441,7 +476,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                   ),
                   const SizedBox(width: 6),
                   IconButton.filled(
-                    onPressed: _sending ? null : _sendText,
+                    onPressed: _sendText,
                     icon: const Icon(Icons.send),
                     tooltip: isArabic ? 'إرسال' : 'Send',
                   ),

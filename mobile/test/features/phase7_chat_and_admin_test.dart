@@ -21,6 +21,7 @@ class _FakeChatRepository extends ChatRepository {
   Future<void> sendChatMessage({
     required String channelId,
     required String text,
+    String? clientMessageId,
     String? attachmentUrl,
     String? attachmentName,
     String? attachmentType,

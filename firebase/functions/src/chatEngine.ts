@@ -467,7 +467,17 @@ export const sendChatMessage = onCallGen2(async (data, context) => {
   );
   const senderRole = String(userData.role || context.auth.token.role || "REP");
 
-  const messageId = `msg_${Date.now()}_${uuidv4().substring(0, 6)}`;
+  const rawClientMsgId =
+    typeof data?.clientMessageId === "string"
+      ? data.clientMessageId
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, "")
+          .slice(0, 64)
+      : "";
+  const messageId =
+    rawClientMsgId.length >= 8
+      ? rawClientMsgId
+      : `msg_${Date.now()}_${uuidv4().substring(0, 6)}`;
   const nowIso = new Date().toISOString();
   const previewText =
     cleanText.slice(0, 140) ||

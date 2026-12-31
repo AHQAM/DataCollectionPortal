@@ -46,6 +46,7 @@ export const chatApi = {
   sendChatMessage: async (payload: {
     channelId: string;
     text: string;
+    clientMessageId?: string;
     attachmentUrl?: string | null;
     attachmentName?: string | null;
     attachmentType?: string | null;

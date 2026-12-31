@@ -152,7 +152,10 @@ export const useAuthStore = create<AuthStore>((set, get) => {
             doc(db, "users", credential.user.uid),
           );
           const userData = userSnapshot.exists()
-            ? (userSnapshot.data() as User)
+            ? ({
+                userId: credential.user.uid,
+                ...(userSnapshot.data() as User),
+              } as User)
             : null;
 
           if (
@@ -374,7 +377,10 @@ if (typeof window !== "undefined") {
       try {
         const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
         if (userDoc.exists()) {
-          store.setCurrentUser(userDoc.data() as User);
+          store.setCurrentUser({
+            userId: firebaseUser.uid,
+            ...(userDoc.data() as User),
+          } as User);
         } else {
           const stored = localStorage.getItem(`${STORAGE_PREFIX}current_user`);
           if (stored) {

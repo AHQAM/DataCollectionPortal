@@ -175,6 +175,7 @@ class ChatRepository {
   Future<void> sendChatMessage({
     required String channelId,
     required String text,
+    String? clientMessageId,
     String? attachmentUrl,
     String? attachmentName,
     String? attachmentType,
@@ -184,6 +185,7 @@ class ChatRepository {
     await fn.call<dynamic>({
       'channelId': channelId,
       'text': text,
+      'clientMessageId': ?clientMessageId,
       'attachmentUrl': ?attachmentUrl,
       'attachmentName': ?attachmentName,
       'attachmentType': ?attachmentType,

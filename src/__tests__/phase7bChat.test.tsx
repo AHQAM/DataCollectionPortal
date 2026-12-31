@@ -10,6 +10,7 @@ vi.mock("../context/AppContext", () => ({
 }));
 
 vi.mock("../firebase", () => ({
+  auth: { currentUser: { uid: "admin1" } },
   db: {},
   storage: {},
   functions: {},
@@ -61,8 +62,21 @@ describe("Phase 7B — Unified Web Internal Chat (AdminChat)", () => {
     vi.clearAllMocks();
     vi.mocked(useApp).mockReturnValue({
       lang: "en",
-      currentUser: { userId: "admin1", role: "ADMIN" },
+      currentUser: {
+        userId: "admin1",
+        role: "ADMIN",
+        userNameEn: "Admin User",
+      },
       roles: [],
+      users: [
+        {
+          userId: "rep1",
+          userNameAr: "أحمد",
+          userNameEn: "Ahmed Field",
+          role: "REP",
+          isActive: true,
+        },
+      ],
     } as unknown as ReturnType<typeof useApp>);
 
     vi.mocked(chatApi.listChatDirectory).mockResolvedValue({
